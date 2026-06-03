@@ -8,20 +8,20 @@ const CONFIG = {
   /** Leave empty to use the first sheet in the schedule spreadsheet. */
   SCHEDULE_SHEET_NAME: '',
   /** Drive folder ID where monthly notes documents are created/stored. */
-  OUTPUT_FOLDER_ID: 'PASTE_DRIVE_FOLDER_ID',
+  OUTPUT_FOLDER_ID: '1AUex2eW_Mtuuzp5-3VRZvgJ88Y270L8o', 
 
   /** 0-based column indices on the schedule sheet (default: A–D). */
-  COL_DATE: 0,
-  COL_DEVOTIONS: 1,
-  COL_FOCUS: 2,
-  COL_TOPIC_LEADER: 3,
+  COL_DATE: 0,          // Column A
+  COL_DEVOTIONS: 2,     // Column C (Director C)
+  COL_TOPIC_LEADER: 3,  // Column D
+  COL_FOCUS: 4,         // Column E
 
   /** Placeholder text in template Heading 1 (replaced with meeting date). */
   HEADER_PLACEHOLDER: 'DATE',
 
   /** Heading 2 section titles (case-insensitive substring match). */
-  H2_NEXT_WEEK: 'coming up next week',
-  H2_TWO_WEEKS: 'coming up the upper week',
+  H2_NEXT_WEEK: 'Coming Up Next Week',
+  H2_TWO_WEEKS: 'Coming Up the Upper Week',
 
   DATE_FORMAT_HEADER: 'EEEE, MMMM d, yyyy',
   DATE_FORMAT_INLINE: 'M/d/yyyy',
