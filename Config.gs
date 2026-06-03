@@ -32,4 +32,10 @@ const CONFIG = {
    * When false (default), newest week is at the bottom; new weeks insert before the last H1.
    */
   WEEKS_NEWEST_AT_TOP: false,
+
+  /**
+   * When true, each major step logs to Logger and shows a short spreadsheet toast.
+   * Set false after debugging.
+   */
+  DEBUG_PROGRESS: true,
 };

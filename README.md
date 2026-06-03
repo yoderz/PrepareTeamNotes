@@ -27,6 +27,12 @@ After reload, use **Director notes**:
 
 Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026-06 NOTES Jun Director Team Meetings`).
 
+## Formatting
+
+When adding a week, the script copies template content with **`Text.copy()`** so inline styles, links, and paragraph headings/alignment are preserved. Filling **Date**, **devotions**, and **Focus** only replaces the text *after* each label so label styling in the template stays intact.
+
+**Create monthly** uses Drive `makeCopy`, which keeps the full template formatting; only the DATE heading and “coming up” fields are updated.
+
 ## What the script fills
 
 1. **Heading 1** — Replaces placeholder `DATE` with the next Tuesday (if today is Tuesday, uses today).
@@ -59,6 +65,21 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 3. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance.
 4. Run **Create monthly notes doc** again for the same month — should alert that the file already exists.
 
+## Debugging progress
+
+Set `DEBUG_PROGRESS: true` in `Config.gs` (default) to:
+
+- Show **toasts** for major steps (create, copy template, fill sections, sheet lookups)
+- Write **every step** to the Apps Script log (`Logger.log`), including each copied template element
+
+On failure, an alert shows the **last step** (e.g. `copyElement | target[12] template[3] type=PARAGRAPH`). Open **Extensions → Apps Script → Executions** for the full log.
+
+Set `DEBUG_PROGRESS: false` when finished debugging.
+
+### `Cannot insert an empty text element`
+
+Blank lines in the template are copied using a non-breaking space (`\u00A0`) so Google Docs accepts them. If this error persists, check the execution log for the last `copyElement` / `copyCell` line before the failure.
+
 ## Troubleshooting
 
 | Issue | Fix |
@@ -67,6 +88,7 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 | `No schedule row found for …` | Ensure the sheet has a row whose date column matches that Tuesday (midnight-normalized) |
 | `Heading 2 section not found` | Update `H2_NEXT_WEEK` / `H2_TWO_WEEKS` in `Config.gs` to match template wording |
 | Wrong column data | Adjust `COL_DATE`, `COL_DEVOTIONS`, etc. in `Config.gs` |
+| Empty text element on copy | Update `Code.gs` (uses `textForInsert_`); see execution log for index |
 
 ## Time zone
 
