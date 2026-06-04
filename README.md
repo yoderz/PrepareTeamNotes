@@ -13,7 +13,7 @@ Automates weekly Director Team meeting notes from a Google Doc template and a sc
    - `Code.gs`
    - `appsscript.json` (merge into the project manifest if one already exists)
 3. In `Config.gs`, set `OUTPUT_FOLDER_ID` to the Drive folder where monthly docs should live (from the folder URL: `https://drive.google.com/drive/folders/FOLDER_ID`).
-4. Confirm column indices match your sheet (default: **A** = date, **B** = devotions, **C** = focus, **D** = topic leader).
+4. Confirm column indices match your sheet (default: **A** = date, **C** = devotions, **D** = topic leader, **E** = focus, **F** = notes/events).
 5. Save, reload the spreadsheet, and approve permissions when prompted.
 
 ## Menu
@@ -29,7 +29,7 @@ Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026
 
 ## Formatting
 
-When adding a week, the script copies template content with **`Text.copy()`** so inline styles, links, and paragraph headings/alignment are preserved. Filling **Date**, **devotions**, and **Focus** only replaces the text *after* each label so label styling in the template stays intact.
+When adding a week, the script copies template content with **attribute-by-attribute text copying** so inline styles, links, and paragraph headings/alignment are preserved. Filling **Date** and **devotions** only replaces the text *after* each label. **Focus** adds column E (and topic leader from D), then column F in parentheses with **rich text from the sheet** (bold, colors, hyperlinks).
 
 **Create monthly** uses Drive `makeCopy`, which keeps the full template formatting; only the DATE heading and “coming up” fields are updated.
 
@@ -43,7 +43,7 @@ Within each “coming up” section, normal paragraphs containing these labels a
 
 - `Date` → inline date (`M/d/yyyy`)
 - `devotions` → devotions leader from the sheet
-- `Focus` → focus and topic leader (`focus — topic leader` when both exist)
+- `Focus` → focus (column E) and topic leader (column D), then column F in parentheses with **links and formatting** copied from the sheet (e.g. `Budget — Jane ([event details with links])`)
 
 ## Template checklist
 
