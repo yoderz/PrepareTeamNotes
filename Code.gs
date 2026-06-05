@@ -14,58 +14,98 @@ function onOpen() {
  * Creates a new monthly Google Doc from the template in the output folder.
  */
 function createMonthlyNotesDoc() {
-  assertOutputFolderConfigured();
-  const meetingTuesday = nextTuesday(new Date());
-  const fileName = formatMonthFileName(meetingTuesday);
-  const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
+  let step = 'Initializing script';
+  try {
+    trackProgress_(step = 'Validating output folder configuration');
+    assertOutputFolderConfigured();
+    
+    trackProgress_(step = 'Calculating next meeting date');
+    const meetingTuesday = nextTuesday(new Date());
+    const fileName = formatMonthFileName(meetingTuesday);
+    
+    trackProgress_(step = 'Checking output folder for existing file');
+    const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
 
-  if (findFileInFolderByName_(folder, fileName)) {
-    SpreadsheetApp.getUi().alert(
-      'A document named "' + fileName + '" already exists in the output folder.'
+    if (findFileInFolderByName_(folder, fileName)) {
+      SpreadsheetApp.getUi().alert(
+        'A document named "' + fileName + '" already exists in the output folder.'
+      );
+      return;
+    }
+
+    trackProgress_(step = 'Copying template file');
+    const copyFile = DriveApp.getFileById(CONFIG.TEMPLATE_DOC_ID).makeCopy(
+      fileName,
+      folder
     );
-    return;
+    
+    trackProgress_(step = 'Opening new document to fill data');
+    const doc = DocumentApp.openById(copyFile.getId());
+    const body = doc.getBody();
+    
+    trackProgress_(step = 'Filling week block in new document');
+    fillWeekBlock(body, meetingTuesday, 0, body.getNumChildren() - 1);
+    
+    trackProgress_(step = 'Saving and closing document');
+    doc.saveAndClose();
+
+    trackProgress_(step = 'Finished successfully');
+    notifyDocCreated_(copyFile.getUrl(), fileName);
+
+  } catch (error) {
+    handleError_(step, error);
   }
-
-  const copyFile = DriveApp.getFileById(CONFIG.TEMPLATE_DOC_ID).makeCopy(
-    fileName,
-    folder
-  );
-  const doc = DocumentApp.openById(copyFile.getId());
-  const body = doc.getBody();
-  fillWeekBlock(body, meetingTuesday, 0, body.getNumChildren() - 1);
-  doc.saveAndClose();
-
-  notifyDocCreated_(copyFile.getUrl(), fileName);
 }
 
 /**
  * Inserts a new week block before the previous week's block in the monthly doc.
  */
 function addWeekToMonthlyDoc() {
-  assertOutputFolderConfigured();
-  const meetingTuesday = nextTuesday(new Date());
-  const fileName = formatMonthFileName(meetingTuesday);
-  const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
-  const existingFile = findFileInFolderByName_(folder, fileName);
+  let step = 'Initializing script';
+  try {
+    trackProgress_(step = 'Validating output folder configuration');
+    assertOutputFolderConfigured();
+    
+    trackProgress_(step = 'Calculating next meeting date');
+    const meetingTuesday = nextTuesday(new Date());
+    const fileName = formatMonthFileName(meetingTuesday);
+    
+    trackProgress_(step = 'Searching for existing monthly document');
+    const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
+    const existingFile = findFileInFolderByName_(folder, fileName);
 
-  if (!existingFile) {
-    SpreadsheetApp.getUi().alert(
-      'No monthly document named "' +
-        fileName +
-        '" was found. Run "Create monthly notes doc" first.'
-    );
-    return;
+    if (!existingFile) {
+      SpreadsheetApp.getUi().alert(
+        'No monthly document named "' +
+          fileName +
+          '" was found. Run "Create monthly notes doc" first.'
+      );
+      return;
+    }
+
+    trackProgress_(step = 'Opening existing document');
+    const doc = DocumentApp.openById(existingFile.getId());
+    const body = doc.getBody();
+    
+    trackProgress_(step = 'Calculating insertion index');
+    const insertIndex = getInsertIndexBeforeLastWeek_(body);
+    
+    trackProgress_(step = 'Copying template block into document');
+    const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
+    const endIndex = insertIndex + blockLength - 1;
+    
+    trackProgress_(step = 'Filling week block content');
+    fillWeekBlock(body, meetingTuesday, insertIndex, endIndex);
+    
+    trackProgress_(step = 'Saving and closing document');
+    doc.saveAndClose();
+
+    trackProgress_(step = 'Finished successfully');
+    notifyDocCreated_(existingFile.getUrl(), fileName + ' (week added)');
+
+  } catch (error) {
+    handleError_(step, error);
   }
-
-  const doc = DocumentApp.openById(existingFile.getId());
-  const body = doc.getBody();
-  const insertIndex = getInsertIndexBeforeLastWeek_(body);
-  const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
-  const endIndex = insertIndex + blockLength - 1;
-  fillWeekBlock(body, meetingTuesday, insertIndex, endIndex);
-  doc.saveAndClose();
-
-  notifyDocCreated_(existingFile.getUrl(), fileName + ' (week added)');
 }
 
 // --- Date helpers ---
@@ -382,15 +422,19 @@ function copyElementIntoBody_(sourceChild, targetBody, index) {
   switch (type) {
     case DocumentApp.ElementType.PARAGRAPH: {
       const src = sourceChild.asParagraph();
-      const dest = targetBody.insertParagraph(index, src.getText());
+      // FIX: Use a zero-width space if text is completely empty to prevent errors
+      const text = src.getText() || '\u200B'; 
+      const dest = targetBody.insertParagraph(index, text);
       dest.setHeading(src.getHeading());
       copyAttributes_(src, dest);
       break;
     }
     case DocumentApp.ElementType.LIST_ITEM: {
       const src = sourceChild.asListItem();
+      // FIX: Fallback for empty list items
+      const text = src.getText() || '\u200B';
       const glyph = src.getGlyphType();
-      const dest = targetBody.insertListItem(index, src.getText());
+      const dest = targetBody.insertListItem(index, text);
       dest.setGlyphType(glyph);
       dest.setNestingLevel(src.getNestingLevel());
       copyAttributes_(src, dest);
@@ -442,12 +486,16 @@ function appendCellChild_(sourceChild, destCell) {
   const type = sourceChild.getType();
   if (type === DocumentApp.ElementType.PARAGRAPH) {
     const src = sourceChild.asParagraph();
-    const dest = destCell.appendParagraph(src.getText());
+    // FIX: Fallback for empty paragraphs in tables
+    const text = src.getText() || '\u200B';
+    const dest = destCell.appendParagraph(text);
     dest.setHeading(src.getHeading());
     copyAttributes_(src, dest);
   } else if (type === DocumentApp.ElementType.LIST_ITEM) {
     const src = sourceChild.asListItem();
-    const dest = destCell.appendListItem(src.getText());
+    // FIX: Fallback for empty list items in tables
+    const text = src.getText() || '\u200B';
+    const dest = destCell.appendListItem(text);
     dest.setGlyphType(src.getGlyphType());
     copyAttributes_(src, dest);
   }
@@ -468,6 +516,33 @@ function findFileInFolderByName_(folder, name) {
   return null;
 }
 
+// --- Tracking & Notification Helpers ---
+
+/**
+ * Logs a step to the Logger and displays a toast message.
+ */
+function trackProgress_(stepMessage) {
+  Logger.log('[PROGRESS] ' + stepMessage);
+  try {
+    SpreadsheetApp.getActiveSpreadsheet().toast(stepMessage, 'Running...', 5);
+  } catch(e) {
+    // Ignore silently if script isn't bound directly to a spreadsheet UI
+  }
+}
+
+/**
+ * Handles errors by displaying an alert with the context of the last executed step.
+ */
+function handleError_(step, error) {
+  const errorMsg = 'Failed during step:\n> ' + step + '\n\nError Details:\n' + error.message;
+  Logger.log('[ERROR] ' + errorMsg);
+  try {
+    SpreadsheetApp.getUi().alert('Script Failed', errorMsg, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch(e) {
+    // Fallback if UI is not available
+  }
+}
+
 function notifyDocCreated_(url, name) {
   SpreadsheetApp.getActiveSpreadsheet().toast(
     'Open: ' + url,
@@ -475,6 +550,8 @@ function notifyDocCreated_(url, name) {
     30
   );
 }
+
+// --- Formatting Helpers ---
 
 function normalizeToMidnight_(date) {
   const d = new Date(date);
