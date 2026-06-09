@@ -27,17 +27,15 @@ After reload, use **Director notes**:
 
 Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026-06 NOTES Jun Director Team Meetings`).
 
-## What the script fills
+## What the script does
 
-1. **Heading 1** — Replaces placeholder `DATE` with the next Tuesday (if today is Tuesday, uses today).
-2. **Coming up next week** (Heading 2) — Uses schedule row for meeting date **+ 7 days**.
-3. **Coming up the upper week** (Heading 2) — Uses schedule row for meeting date **+ 14 days**.
-
-Within each “coming up” section, normal paragraphs containing these labels are filled:
-
-- `Date` → inline date (`M/d/yyyy`)
-- `devotions` → devotions leader from the sheet
-- `Focus` → focus and topic leader (`focus — topic leader` when both exist)
+1. **Clones Template Layout:** Uses high-fidelity element cloning to perfectly preserve your template's table widths, structural indentations, and text styles.
+2. **Fills Document Content:** - **Heading 1** — Replaces placeholder `DATE` with the *upcoming* Tuesday. If executed on a Tuesday, it systematically rolls forward **7 days** to the following week.
+   - **Coming up next week** (Heading 2) — Uses schedule row for meeting date **+ 7 days**.
+   - **Coming up the upper week** (Heading 2) — Uses schedule row for meeting date **+ 14 days**.
+   - Within each “coming up” section, inline labels for `Date`, `devotions`, and `Focus` are dynamically populated.
+3. **Hyperlinks Spreadsheet:** Turns the relevant date cell in your Schedule Spreadsheet into a clickable link pointing directly to the generated monthly Google Doc.
+4. **Drafts Email Reminder:** Generates an email draft in Gmail containing the meeting details, doc links, and extracts the text from the previous week's **Summary of Strategic Discussions** (automatically looking back to previous monthly documents if crossing a month boundary, and stripping bullet formatting for clean email text).
 
 ## Template checklist
 
@@ -47,6 +45,7 @@ Verify your template matches these expectations (edit `Config.gs` strings if not
 - [ ] Heading 2 includes `coming up next week`
 - [ ] Heading 2 includes `coming up the upper week`
 - [ ] Body lines include the words `Date`, `devotions`, and `Focus` (optional colon after each)
+- [ ] Previous week blocks contain a Heading 2 titled exactly `Summary of Strategic Discussions` (if you want this extracted into your email drafts)
 
 ## Week order in the monthly doc
 
@@ -56,8 +55,10 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 
 1. Use a test Drive folder ID in `Config.gs`.
 2. Run **Create monthly notes doc** — confirm file name, H1 date, and +7 / +14 day sections match the spreadsheet.
-3. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance.
-4. Run **Create monthly notes doc** again for the same month — should alert that the file already exists.
+3. Check the **Schedule Spreadsheet** to ensure the date cell now hyperlinks to the new document.
+4. Check your **Gmail Drafts** to ensure the reminder email was created with the correct dates, focus details, and the extracted summary block.
+5. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance appropriately.
+6. Run **Create monthly notes doc** again for the same month — should alert that the file already exists.
 
 ## Troubleshooting
 
