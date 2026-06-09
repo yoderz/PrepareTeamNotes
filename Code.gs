@@ -1,13 +1,9 @@
+
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
- * This is the version of the code that partially works (through Gemini)
+ * 
+ * This is the live version that worked partially.
  */
-
-
-
-/** Last progress label shown when an error is caught (for alerts / Logger). */
-var _lastProgressStep_ = '';
-
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
   ui.createMenu('Director notes')
@@ -116,13 +112,6 @@ function addWeekToMonthlyDoc() {
 
 // --- Date helpers ---
 
-/**
- * Returns the upcoming team-meeting Tuesday.
- * If referenceDate is already Tuesday, that date is used; otherwise the next Tuesday.
- *
- * @param {Date} referenceDate
- * @return {Date}
- */
 function nextTuesday(referenceDate) {
   const d = normalizeToMidnight_(referenceDate);
   const day = d.getDay();
@@ -135,10 +124,6 @@ function nextTuesday(referenceDate) {
   return normalizeToMidnight_(result);
 }
 
-/**
- * @param {Date} date
- * @return {string} e.g. "2026-06 NOTES Jun Director Team Meetings"
- */
 function formatMonthFileName(date) {
   const tz = Session.getScriptTimeZone();
   const yyyy = Utilities.formatDate(date, tz, 'yyyy');
@@ -147,10 +132,6 @@ function formatMonthFileName(date) {
   return yyyy + '-' + mm + ' NOTES ' + mmm + ' Director Team Meetings';
 }
 
-/**
- * @param {Date} targetDate
- * @return {{date: Date, devotions: string, focus: string, topicLeader: string}}
- */
 function getScheduleRowForDate(targetDate) {
   const ss = SpreadsheetApp.openById(CONFIG.SCHEDULE_SPREADSHEET_ID);
   const sheet = CONFIG.SCHEDULE_SHEET_NAME
@@ -187,16 +168,7 @@ function getScheduleRowForDate(targetDate) {
 
 // --- Document fill ---
 
-/**
- * Fills one week block: H1 date and two "coming up" H2 sections.
- *
- * @param {GoogleAppsScript.Document.Body} body
- * @param {Date} meetingTuesday Header / main meeting date
- * @param {number} startChildIndex First child index of the block (inclusive)
- * @param {number} endChildIndex Last child index of the block (inclusive)
- */
 function fillWeekBlock(body, meetingTuesday, startChildIndex, endChildIndex) {
-  progress_('fillWeekBlock', 'range ' + startChildIndex + '–' + endChildIndex);
   const tz = Session.getScriptTimeZone();
   const headerText = Utilities.formatDate(
     meetingTuesday,
@@ -204,14 +176,11 @@ function fillWeekBlock(body, meetingTuesday, startChildIndex, endChildIndex) {
     CONFIG.DATE_FORMAT_HEADER
   );
 
-  progress_('fillWeekBlock', 'Heading 1 → ' + headerText);
   replaceHeading1Placeholder_(body, startChildIndex, endChildIndex, headerText);
 
   const nextWeekDate = addDays_(meetingTuesday, 7);
   const twoWeeksDate = addDays_(meetingTuesday, 14);
-  progress_('fillWeekBlock', 'Sheet lookup +7 ' + formatDateKey_(nextWeekDate));
   const nextWeekRow = getScheduleRowForDate(nextWeekDate);
-  progress_('fillWeekBlock', 'Sheet lookup +14 ' + formatDateKey_(twoWeeksDate));
   const twoWeeksRow = getScheduleRowForDate(twoWeeksDate);
 
   fillComingUpSection_(
@@ -232,175 +201,13 @@ function fillWeekBlock(body, meetingTuesday, startChildIndex, endChildIndex) {
   );
 }
 
-/**
- * Copies all top-level children from the template into targetBody at insertIndex.
- *
- * @param {GoogleAppsScript.Document.Body} targetBody
- * @param {number} insertIndex
- * @return {number} Number of children inserted
- */
 function copyTemplateBlockIntoBody(targetBody, insertIndex) {
   const templateBody = DocumentApp.openById(CONFIG.TEMPLATE_DOC_ID).getBody();
   const numChildren = templateBody.getNumChildren();
-  progress_('copyTemplate', numChildren + ' template children → index ' + insertIndex);
   for (let i = 0; i < numChildren; i++) {
-    const child = templateBody.getChild(i);
-    copyElementIntoBody_(child, targetBody, insertIndex + i, {
-      templateChildIndex: i,
-      targetIndex: insertIndex + i,
-    });
+    copyElementIntoBody_(templateBody.getChild(i), targetBody, insertIndex + i);
   }
   return numChildren;
-}
-
-// --- Progress / debug ---
-
-/**
- * Logs and optionally toasts a progress step. Updates _lastProgressStep_ for error reports.
- *
- * @param {string} step Short step name (toast title)
- * @param {string=} detail Optional detail (toast body / log suffix)
- * @param {{logOnly?: boolean}=} options logOnly: true → Logger only (no toast)
- */
-function progress_(step, detail, options) {
-  const opts = options || {};
-  _lastProgressStep_ = detail ? step + ' | ' + detail : step;
-  const line = _lastProgressStep_;
-  Logger.log('[Director notes] ' + line);
-  if (!CONFIG.DEBUG_PROGRESS || opts.logOnly) {
-    return;
-  }
-  try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (ss) {
-      ss.toast(detail || step, step, 4);
-    }
-  } catch (e) {
-    Logger.log('[Director notes] toast failed: ' + e.message);
-  }
-}
-
-/**
- * @param {string} jobName
- * @param {function(): void} fn
- */
-function runWithProgress_(jobName, fn) {
-  _lastProgressStep_ = jobName + ' | Starting';
-  Logger.log('[Director notes] === ' + jobName + ' START ===');
-  try {
-    progress_(jobName, 'Starting');
-    fn();
-    progress_(jobName, 'Finished OK');
-    Logger.log('[Director notes] === ' + jobName + ' OK ===');
-  } catch (err) {
-    const errMsg = err.message || String(err);
-    Logger.log('[Director notes] === ' + jobName + ' FAILED ===');
-    Logger.log('[Director notes] Failed at: ' + _lastProgressStep_);
-    Logger.log('[Director notes] ' + errMsg);
-    if (err.stack) {
-      Logger.log(err.stack);
-    }
-    try {
-      SpreadsheetApp.getUi().alert(
-        jobName +
-          ' failed\n\nStep: ' +
-          _lastProgressStep_ +
-          '\n\n' +
-          errMsg +
-          '\n\nSee Extensions → Apps Script → Executions for full log.'
-      );
-    } catch (uiErr) {
-      Logger.log('[Director notes] alert failed: ' + uiErr.message);
-    }
-    throw err;
-  }
-}
-
-/**
- * Google Docs rejects insertParagraph/insertListItem with empty string.
- *
- * @param {string} raw
- * @return {string}
- */
-function textForInsert_(raw) {
-  const t = raw == null ? '' : String(raw);
-  const trimmed = t.replace(/\n$/, '').trim();
-  if (trimmed.length === 0) {
-    return '\u00A0';
-  }
-  return t;
-}
-
-/**
- * Copies inline formatting (bold, links, font, etc.) from a paragraph or list item.
- *
- * @param {GoogleAppsScript.Document.Paragraph|GoogleAppsScript.Document.ListItem} src
- * @param {GoogleAppsScript.Document.Paragraph|GoogleAppsScript.Document.ListItem} dest
- */
-function copyTextWithFormatting_(src, dest) {
-  src.editAsText().copy(dest.editAsText());
-}
-
-/**
- * 1-based index of the last character before a paragraph's trailing newline.
- *
- * @param {string} paragraphText
- * @return {number}
- */
-function paragraphContentEndIndex_(paragraphText) {
-  if (!paragraphText || paragraphText.length === 0) {
-    return 1;
-  }
-  if (paragraphText.charAt(paragraphText.length - 1) === '\n') {
-    return Math.max(1, paragraphText.length - 1);
-  }
-  return paragraphText.length;
-}
-
-/**
- * Replaces only the value after a label, preserving label styling and links.
- *
- * @param {GoogleAppsScript.Document.Paragraph} para
- * @param {string} label
- * @param {string} value
- * @return {boolean}
- */
-function fillLabelInParagraph_(para, label, value) {
-  const text = para.editAsText();
-  const content = text.getText();
-  if (content.toLowerCase().indexOf(label.toLowerCase()) === -1) {
-    return false;
-  }
-  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('^(\\s*' + escaped + '\\s*:?\\s*)(.*)$', 'i');
-  const match = content.replace(/\n$/, '').match(re);
-  if (!match) {
-    return false;
-  }
-  const prefixLen = match[1].length;
-  const lineEnd = paragraphContentEndIndex_(content);
-  if (prefixLen < lineEnd) {
-    text.deleteText(prefixLen + 1, lineEnd);
-  }
-  const insertValue = (value || '').trim() || '\u00A0';
-  text.insertText(prefixLen + 1, insertValue);
-  return true;
-}
-
-/**
- * Replaces all paragraph content while keeping paragraph-level heading/alignment.
- *
- * @param {GoogleAppsScript.Document.Paragraph} para
- * @param {string} newText
- */
-function replaceParagraphContent_(para, newText) {
-  const text = para.editAsText();
-  const content = text.getText();
-  const end = paragraphContentEndIndex_(content);
-  if (end >= 1) {
-    text.deleteText(1, end);
-  }
-  text.insertText(1, textForInsert_(newText).replace(/\n$/, ''));
 }
 
 // --- Private helpers ---
@@ -427,10 +234,6 @@ function getInsertIndexBeforeLastWeek_(body) {
   return h1Indices[h1Indices.length - 1];
 }
 
-/**
- * @param {GoogleAppsScript.Document.Body} body
- * @return {number[]}
- */
 function findHeading1Indices_(body) {
   const indices = [];
   const n = body.getNumChildren();
@@ -447,7 +250,6 @@ function findHeading1Indices_(body) {
 }
 
 function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
-  progress_('replaceHeading1', 'indices ' + startIndex + '–' + endIndex);
   for (let i = startIndex; i <= endIndex; i++) {
     const child = body.getChild(i);
     if (child.getType() !== DocumentApp.ElementType.PARAGRAPH) {
@@ -462,8 +264,7 @@ function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
       text === CONFIG.HEADER_PLACEHOLDER ||
       text.toUpperCase() === CONFIG.HEADER_PLACEHOLDER.toUpperCase()
     ) {
-      replaceParagraphContent_(para, headerText);
-      progress_('replaceHeading1', 'updated at child ' + i);
+      para.setText(headerText);
       return;
     }
   }
@@ -489,10 +290,6 @@ function fillComingUpSection_(
   if (!sectionRange) {
     throw new Error('Heading 2 section not found: "' + h2TitleSubstring + '"');
   }
-  progress_(
-    'fillComingUp',
-    h2TitleSubstring + ' → children ' + sectionRange.start + '–' + sectionRange.end
-  );
 
   const tz = Session.getScriptTimeZone();
   const dateStr = Utilities.formatDate(
@@ -511,22 +308,14 @@ function fillComingUpSection_(
     if (para.getHeading() !== DocumentApp.ParagraphHeading.NORMAL) {
       continue;
     }
-    fillLabelInParagraph_(para, 'Date', dateStr);
-    fillLabelInParagraph_(para, 'devotions', row.devotions);
-    fillLabelInParagraph_(para, 'Focus', focusLine);
-    progress_('fillComingUp', 'paragraph ' + i + ': ' + para.getText().substring(0, 60), {
-      logOnly: true,
-    });
+    let text = para.getText();
+    text = fillLabelLine_(text, 'Date', dateStr);
+    text = fillLabelLine_(text, 'devotions', row.devotions);
+    text = fillLabelLine_(text, 'Focus', focusLine);
+    para.setText(text);
   }
 }
 
-/**
- * @param {GoogleAppsScript.Document.Body} body
- * @param {number} blockStart
- * @param {number} blockEnd
- * @param {string} titleSubstring
- * @return {{start: number, end: number}|null}
- */
 function findH2SectionRange_(body, blockStart, blockEnd, titleSubstring) {
   const needle = titleSubstring.toLowerCase();
   let sectionStart = -1;
@@ -556,6 +345,21 @@ function findH2SectionRange_(body, blockStart, blockEnd, titleSubstring) {
   return null;
 }
 
+function fillLabelLine_(line, label, value) {
+  if (!line || line.toLowerCase().indexOf(label.toLowerCase()) === -1) {
+    return line;
+  }
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('^(\\s*' + escaped + '\\s*:?\\s*)(.*)$', 'i');
+  const match = line.match(re);
+  if (!match) {
+    return line;
+  }
+  const prefix = match[1];
+  const trimmedValue = (value || '').trim();
+  return prefix + trimmedValue;
+}
+
 function buildFocusLine_(focus, topicLeader) {
   const f = (focus || '').trim();
   const t = (topicLeader || '').trim();
@@ -565,23 +369,8 @@ function buildFocusLine_(focus, topicLeader) {
   return f || t;
 }
 
-/**
- * @param {GoogleAppsScript.Document.Element} sourceChild
- * @param {GoogleAppsScript.Document.Body} targetBody
- * @param {number} index
- * @param {Object=} context Optional { templateChildIndex, targetIndex, tableRow, tableCol }
- */
-function copyElementIntoBody_(sourceChild, targetBody, index, context) {
+function copyElementIntoBody_(sourceChild, targetBody, index) {
   const type = sourceChild.getType();
-  const ctx = context || {};
-  const loc =
-    'target[' +
-    index +
-    ']' +
-    (ctx.templateChildIndex != null ? ' template[' + ctx.templateChildIndex + ']' : '') +
-    (ctx.tableRow != null ? ' cell[' + ctx.tableRow + ',' + ctx.tableCol + ']' : '');
-
-  progress_('copyElement', loc + ' type=' + type, { logOnly: true });
 
   switch (type) {
     case DocumentApp.ElementType.PARAGRAPH: {
@@ -605,7 +394,7 @@ function copyElementIntoBody_(sourceChild, targetBody, index, context) {
       break;
     }
     case DocumentApp.ElementType.TABLE: {
-      copyTableIntoBody_(sourceChild.asTable(), targetBody, index, ctx);
+      copyTableIntoBody_(sourceChild.asTable(), targetBody, index);
       break;
     }
     case DocumentApp.ElementType.HORIZONTAL_RULE: {
@@ -617,67 +406,31 @@ function copyElementIntoBody_(sourceChild, targetBody, index, context) {
       break;
     }
     default:
-      progress_('copyElement', loc + ' skipped unsupported type', { logOnly: true });
       break;
   }
 }
 
-/**
- * @param {GoogleAppsScript.Document.Paragraph} src
- * @param {GoogleAppsScript.Document.Body} targetBody
- * @param {number} index
- * @param {string=} logLoc
- */
-function copyFormattedParagraphAt_(src, targetBody, index, logLoc) {
-  const raw = src.getText();
-  if (raw.replace(/\n$/, '').trim().length === 0 && logLoc) {
-    progress_('copyElement', logLoc + ' empty paragraph → formatted copy', { logOnly: true });
-  }
-  const dest = targetBody.insertParagraph(index, '\u00A0');
-  dest.setHeading(src.getHeading());
-  copyAttributes_(src, dest);
-  copyTextWithFormatting_(src, dest);
-}
-
-/**
- * @param {GoogleAppsScript.Document.ListItem} src
- * @param {GoogleAppsScript.Document.Body} targetBody
- * @param {number} index
- * @param {string=} logLoc
- */
-function copyFormattedListItemAt_(src, targetBody, index, logLoc) {
-  const raw = src.getText();
-  if (raw.replace(/\n$/, '').trim().length === 0 && logLoc) {
-    progress_('copyElement', logLoc + ' empty list item → formatted copy', { logOnly: true });
-  }
-  const dest = targetBody.insertListItem(index, '\u00A0');
-  dest.setGlyphType(src.getGlyphType());
-  dest.setNestingLevel(src.getNestingLevel());
-  copyAttributes_(src, dest);
-  copyTextWithFormatting_(src, dest);
-}
-
-function copyTableIntoBody_(srcTable, targetBody, index, parentContext) {
+function copyTableIntoBody_(srcTable, targetBody, index) {
   const numRows = srcTable.getNumRows();
   if (numRows === 0) {
-    progress_('copyTable', 'skipped empty table', { logOnly: true });
     return;
   }
   const numCols = srcTable.getRow(0).getNumCells();
-  progress_('copyTable', numRows + 'x' + numCols + ' at index ' + index);
   const emptyRows = [];
   for (let r = 0; r < numRows; r++) {
-    emptyRows.push(Array(numCols).fill('\u00A0'));
+    emptyRows.push(Array(numCols).fill(''));
   }
   const table = targetBody.insertTable(index, emptyRows);
-  copyAttributes_(srcTable, table);
 
   for (let r = 0; r < numRows; r++) {
     for (let c = 0; c < numCols; c++) {
       const srcCell = srcTable.getCell(r, c);
       const destCell = table.getCell(r, c);
-      copyAttributes_(srcCell, destCell);
-      copyFormattedCellContent_(srcCell, destCell, r, c);
+      destCell.clear();
+      const n = srcCell.getNumChildren();
+      for (let i = 0; i < n; i++) {
+        appendCellChild_(srcCell.getChild(i), destCell);
+      }
     }
   }
 }
@@ -773,10 +526,6 @@ function formatDateKey_(date) {
   );
 }
 
-/**
- * @param {*} cell
- * @return {Date|null}
- */
 function parseSheetDate_(cell) {
   if (cell instanceof Date && !isNaN(cell.getTime())) {
     return normalizeToMidnight_(cell);
