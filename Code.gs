@@ -1,6 +1,5 @@
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
-  * With better debugging
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -19,8 +18,9 @@ function createMonthlyNotesDoc() {
   let fileName = '';
   let meetingTuesday = null;
   let accumulatedWarnings = [];
+  let docFile = null;
 
-  // --- CRITICAL PATH (Failure here aborts the execution) ---
+  // --- CRITICAL PATH (Failure here completely aborts execution) ---
   try {
     trackProgress_(step = 'Validating output folder configuration');
     assertOutputFolderConfigured();
@@ -40,29 +40,37 @@ function createMonthlyNotesDoc() {
     }
 
     trackProgress_(step = 'Copying template file');
-    const copyFile = DriveApp.getFileById(CONFIG.TEMPLATE_DOC_ID).makeCopy(
+    docFile = DriveApp.getFileById(CONFIG.TEMPLATE_DOC_ID).makeCopy(
       fileName,
       folder
     );
-    docUrl = copyFile.getUrl();
-    
-    trackProgress_(step = 'Opening new document to fill data');
-    const doc = DocumentApp.openById(copyFile.getId());
-    const body = doc.getBody();
-    
-    trackProgress_(step = 'Filling week block in new document');
-    fillWeekBlock(body, meetingTuesday, 0, body.getNumChildren() - 1);
-    
-    trackProgress_(step = 'Saving and closing document');
-    doc.saveAndClose();
+    docUrl = docFile.getUrl();
 
   } catch (error) {
     handleError_(step, error);
-    return; // Hard stop since Document generation failed
+    return; // Hard stop: Base file deployment failed
   }
 
-  // --- NON-CRITICAL PATH (Errors logged, execution moves forward) ---
-  if (docUrl && meetingTuesday) {
+  // --- NON-CRITICAL PATH (Errors logged, sequence moves forward sequentially) ---
+  if (docFile && meetingTuesday) {
+    
+    // Step: Filling Document Content Block
+    try {
+      trackProgress_(step = 'Opening new document to fill data');
+      const doc = DocumentApp.openById(docFile.getId());
+      const body = doc.getBody();
+      
+      trackProgress_(step = 'Filling week block in new document');
+      fillWeekBlock(body, meetingTuesday, 0, body.getNumChildren() - 1);
+      
+      trackProgress_(step = 'Saving and closing document');
+      doc.saveAndClose();
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Filling Week Block Content (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
     
     // Step: Spreadsheet Hyperlinking
     try {
@@ -87,9 +95,9 @@ function createMonthlyNotesDoc() {
     }
   }
 
-  // --- FINALIZATION & STATUS DISPATCH ---
+  // --- FINALIZATION DISPATCH ---
   if (accumulatedWarnings.length > 0) {
-    reportWarnings_(fileName + ' created partially', accumulatedWarnings, docUrl);
+    reportWarnings_(fileName + ' created with warnings', accumulatedWarnings, docUrl);
   } else {
     trackProgress_('Finished successfully');
     notifyDocCreated_(docUrl, fileName);
@@ -105,6 +113,7 @@ function addWeekToMonthlyDoc() {
   let fileName = '';
   let meetingTuesday = null;
   let accumulatedWarnings = [];
+  let existingFile = null;
 
   // --- CRITICAL PATH ---
   try {
@@ -117,7 +126,7 @@ function addWeekToMonthlyDoc() {
     
     trackProgress_(step = 'Searching for existing monthly document');
     const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
-    const existingFile = findFileInFolderByName_(folder, fileName);
+    existingFile = findFileInFolderByName_(folder, fileName);
 
     if (!existingFile) {
       SpreadsheetApp.getUi().alert(
@@ -129,30 +138,38 @@ function addWeekToMonthlyDoc() {
     }
     docUrl = existingFile.getUrl();
 
-    trackProgress_(step = 'Opening existing document');
-    const doc = DocumentApp.openById(existingFile.getId());
-    const body = doc.getBody();
-    
-    trackProgress_(step = 'Calculating insertion index');
-    const insertIndex = getInsertIndexBeforeLastWeek_(body);
-    
-    trackProgress_(step = 'Copying template block into document');
-    const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
-    const endIndex = insertIndex + blockLength - 1;
-    
-    trackProgress_(step = 'Filling week block content');
-    fillWeekBlock(body, meetingTuesday, insertIndex, endIndex);
-    
-    trackProgress_(step = 'Saving and closing document');
-    doc.saveAndClose();
-
   } catch (error) {
     handleError_(step, error);
     return;
   }
 
   // --- NON-CRITICAL PATH ---
-  if (docUrl && meetingTuesday) {
+  if (existingFile && meetingTuesday) {
+    
+    // Step: Modifying Document Content Block
+    try {
+      trackProgress_(step = 'Opening existing document');
+      const doc = DocumentApp.openById(existingFile.getId());
+      const body = doc.getBody();
+      
+      trackProgress_(step = 'Calculating insertion index');
+      const insertIndex = getInsertIndexBeforeLastWeek_(body);
+      
+      trackProgress_(step = 'Copying template block into document');
+      const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
+      const endIndex = insertIndex + blockLength - 1;
+      
+      trackProgress_(step = 'Filling week block content');
+      fillWeekBlock(body, meetingTuesday, insertIndex, endIndex);
+      
+      trackProgress_(step = 'Saving and closing document');
+      doc.saveAndClose();
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Adding Week Block Content (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
     
     // Step: Spreadsheet Hyperlinking
     try {
@@ -177,9 +194,9 @@ function addWeekToMonthlyDoc() {
     }
   }
 
-  // --- FINALIZATION & STATUS DISPATCH ---
+  // --- FINALIZATION DISPATCH ---
   if (accumulatedWarnings.length > 0) {
-    reportWarnings_(fileName + ' (week added with warnings)', accumulatedWarnings, docUrl);
+    reportWarnings_(fileName + ' modified with warnings', accumulatedWarnings, docUrl);
   } else {
     trackProgress_('Finished successfully');
     notifyDocCreated_(docUrl, fileName + ' (week added)');
@@ -300,7 +317,7 @@ function assertOutputFolderConfigured() {
 }
 
 /**
- * Extracts line numbers safely from structural stack traces across Google V8 Runtimes.
+ * Safely structuralizes standard engine error call stacks to parse exact active script line numbers.
  */
 function getLineNumber_(error) {
   if (!error || !error.stack) return 'Unknown Line';
@@ -358,7 +375,9 @@ function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
       text === CONFIG.HEADER_PLACEHOLDER ||
       text.toUpperCase() === CONFIG.HEADER_PLACEHOLDER.toUpperCase()
     ) {
-      para.setText(headerText);
+      // SAFEGUARD: Ensure data insertion object is never structurally evaluated empty
+      const updatedText = headerText || "\u200B";
+      para.setText(updatedText);
       return;
     }
   }
@@ -406,6 +425,11 @@ function fillComingUpSection_(
     text = fillLabelLine_(text, 'Date', dateStr);
     text = fillLabelLine_(text, 'devotions', row.devotions);
     text = fillLabelLine_(text, 'Focus', focusLine);
+    
+    // SAFEGUARD: Bug prevention check against native Apps Script "Empty text element" exceptions
+    if (!text || text.trim() === "") {
+      text = "\u200B";
+    }
     para.setText(text);
   }
 }
@@ -544,10 +568,17 @@ function appendCellChild_(sourceChild, destCell) {
   }
 }
 
+/**
+ * Safely copies structural component styling metadata profiles between document spaces.
+ */
 function copyAttributes_(source, dest) {
-  const attrs = source.getAttributes();
-  if (attrs) {
-    dest.setAttributes(attrs);
+  try {
+    const attrs = source.getAttributes();
+    if (attrs) {
+      dest.setAttributes(attrs);
+    }
+  } catch(e) {
+    // Suppress non-critical structural copy edge case variations gracefully
   }
 }
 
@@ -568,9 +599,6 @@ function trackProgress_(stepMessage) {
   } catch(e) {}
 }
 
-/**
- * Handles fatal critical path crashes by supplying contextual step data and exact source lines.
- */
 function handleError_(step, error) {
   const lineNum = getLineNumber_(error);
   const errorMsg = 'Critical Crash at Line ' + lineNum + ' during:\n> ' + step + '\n\nDetails:\n' + error.message;
@@ -581,8 +609,9 @@ function handleError_(step, error) {
 }
 
 function reportWarnings_(title, warnings, docUrl) {
-  const summary = 'The Google Document was created successfully:\n' + docUrl + 
-                  '\n\nHowever, some secondary automated tasks failed:\n- ' + warnings.join('\n- ');
+  const summary = 'Document file action succeeded:\n' + docUrl + 
+                  '\n\nHowever, secondary automation details failed to run fully:\n- ' + warnings.join('\n- ') +
+                  '\n\nPlease double check these missing items manually.';
   try {
     SpreadsheetApp.getUi().alert('Completed with Warnings', summary, SpreadsheetApp.getUi().ButtonSet.OK);
   } catch(e) {}
