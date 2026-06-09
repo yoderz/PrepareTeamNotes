@@ -1,8 +1,6 @@
-
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
- * 
- * This is the live version that worked partially.
+ * This is the Gemini version with added email and link features.
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -50,6 +48,12 @@ function createMonthlyNotesDoc() {
     
     trackProgress_(step = 'Saving and closing document');
     doc.saveAndClose();
+
+    trackProgress_(step = 'Linking date in spreadsheet');
+    linkDateInSpreadsheet_(meetingTuesday, copyFile.getUrl());
+
+    trackProgress_(step = 'Creating email draft reminder');
+    createEmailDraft_(meetingTuesday, copyFile.getUrl());
 
     trackProgress_(step = 'Finished successfully');
     notifyDocCreated_(copyFile.getUrl(), fileName);
@@ -101,6 +105,12 @@ function addWeekToMonthlyDoc() {
     
     trackProgress_(step = 'Saving and closing document');
     doc.saveAndClose();
+
+    trackProgress_(step = 'Linking date in spreadsheet');
+    linkDateInSpreadsheet_(meetingTuesday, existingFile.getUrl());
+
+    trackProgress_(step = 'Creating email draft reminder');
+    createEmailDraft_(meetingTuesday, existingFile.getUrl());
 
     trackProgress_(step = 'Finished successfully');
     notifyDocCreated_(existingFile.getUrl(), fileName + ' (week added)');
@@ -545,4 +555,69 @@ function stringValue_(cell) {
     return '';
   }
   return String(cell).trim();
+}
+
+// ==========================================
+// NEW FEATURE HELPER FUNCTIONS
+// ==========================================
+
+/**
+ * Feature 1: Finds the row matching targetDate and converts Column A into a hyperlink text object.
+ */
+function linkDateInSpreadsheet_(targetDate, docUrl) {
+  const ss = SpreadsheetApp.openById(CONFIG.SCHEDULE_SPREADSHEET_ID);
+  const sheet = CONFIG.SCHEDULE_SHEET_NAME 
+    ? ss.getSheetByName(CONFIG.SCHEDULE_SHEET_NAME) 
+    : ss.getSheets()[0];
+  if (!sheet) return;
+
+  const targetKey = formatDateKey_(targetDate);
+  const data = sheet.getDataRange().getValues();
+
+  for (let r = 0; r < data.length; r++) {
+    const parsed = parseSheetDate_(data[r][CONFIG.COL_DATE]);
+    if (parsed && formatDateKey_(parsed) === targetKey) {
+      const cell = sheet.getRange(r + 1, CONFIG.COL_DATE + 1);
+      const displayText = cell.getDisplayValue();
+      
+      // Use RichText to set link without breaking potential cell date format calculations
+      const richText = SpreadsheetApp.newRichTextValue()
+        .setText(displayText)
+        .setLinkUrl(docUrl)
+        .build();
+      cell.setRichTextValue(richText);
+      break;
+    }
+  }
+}
+
+/**
+ * Feature 2: Gathers upcoming meeting details and generates a styled draft in Gmail.
+ */
+function createEmailDraft_(meetingTuesday, docUrl) {
+  let row;
+  try {
+    row = getScheduleRowForDate(meetingTuesday);
+  } catch (e) {
+    // Graceful fallback row if target data row isn't found
+    row = { devotions: '[Name]', focus: '[Focus]', topicLeader: '[Name of topic leader]' };
+  }
+
+  const tz = Session.getScriptTimeZone();
+  // Format matching: Tuesday, 19 May 2026
+  const dateStr = Utilities.formatDate(meetingTuesday, tz, 'EEEE, d MMMM yyyy');
+  const monthName = Utilities.formatDate(meetingTuesday, tz, 'MMMM');
+  
+  const subject = 'Director Team Meeting Reminder: ' + dateStr;
+  const focusLine = buildFocusLine_(row.focus, row.topicLeader);
+
+  const htmlBody = 
+    '<p>Hello Directors! Here’s a reminder about our next Director Team meeting.</p>' +
+    '<p>' + dateStr + '<br>' +
+    '9:00-11:00pm in the Green Curtain Room<br>' +
+    'Devotion: ' + (row.devotions || '[Name]') + '<br>' +
+    'Focus: ' + (focusLine || '[Focus] — [Name of topic leader]') + '</p>' +
+    '<p>Here are the <a href="' + docUrl + '" style="text-decoration: underline;">NOTES document for ' + monthName + '</a>.</p>';
+
+  GmailApp.createDraft('nrg_directors@sill.org', subject, '', { htmlBody: htmlBody });
 }
