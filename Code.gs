@@ -48,7 +48,7 @@ function createMonthlyNotesDoc() {
 
   } catch (error) {
     handleError_(step, error);
-    return; // Hard stop: Base file deployment failed
+    return;
   }
 
   // --- NON-CRITICAL PATH (Errors logged, sequence moves forward sequentially) ---
@@ -105,7 +105,8 @@ function createMonthlyNotesDoc() {
 }
 
 /**
- * Inserts a new week block before the previous week's block in the monthly doc.
+ * Inserts a new week block before the previous week's block in the monthly doc
+ * while matching the high-fidelity formatting standards of createMonthlyNotesDoc.
  */
 function addWeekToMonthlyDoc() {
   let step = 'Initializing script';
@@ -155,7 +156,7 @@ function addWeekToMonthlyDoc() {
       trackProgress_(step = 'Calculating insertion index');
       const insertIndex = getInsertIndexBeforeLastWeek_(body);
       
-      trackProgress_(step = 'Copying template block into document');
+      trackProgress_(step = 'Cloning template block layout into document');
       const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
       const endIndex = insertIndex + blockLength - 1;
       
@@ -316,9 +317,6 @@ function assertOutputFolderConfigured() {
   }
 }
 
-/**
- * Safely structuralizes standard engine error call stacks to parse exact active script line numbers.
- */
 function getLineNumber_(error) {
   if (!error || !error.stack) return 'Unknown Line';
   const stackLines = error.stack.split('\n');
@@ -375,7 +373,6 @@ function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
       text === CONFIG.HEADER_PLACEHOLDER ||
       text.toUpperCase() === CONFIG.HEADER_PLACEHOLDER.toUpperCase()
     ) {
-      // SAFEGUARD: Ensure data insertion object is never structurally evaluated empty
       const updatedText = headerText || "\u200B";
       para.setText(updatedText);
       return;
@@ -426,7 +423,6 @@ function fillComingUpSection_(
     text = fillLabelLine_(text, 'devotions', row.devotions);
     text = fillLabelLine_(text, 'Focus', focusLine);
     
-    // SAFEGUARD: Bug prevention check against native Apps Script "Empty text element" exceptions
     if (!text || text.trim() === "") {
       text = "\u200B";
     }
@@ -487,98 +483,34 @@ function buildFocusLine_(focus, topicLeader) {
   return f || t;
 }
 
+/**
+ * High-Fidelity Cloner: Uses native .copy() to preserve table widths, cell configurations,
+ * lists, structural indentations, and complex styles identically to createMonthlyNotesDoc.
+ */
 function copyElementIntoBody_(sourceChild, targetBody, index) {
   const type = sourceChild.getType();
-
-  switch (type) {
-    case DocumentApp.ElementType.PARAGRAPH: {
-      const src = sourceChild.asParagraph();
-      const text = src.getText() || '\u200B'; 
-      const dest = targetBody.insertParagraph(index, text);
-      dest.setHeading(src.getHeading());
-      copyAttributes_(src, dest);
-      break;
-    }
-    case DocumentApp.ElementType.LIST_ITEM: {
-      const src = sourceChild.asListItem();
-      const text = src.getText() || '\u200B';
-      const glyph = src.getGlyphType();
-      const dest = targetBody.insertListItem(index, text);
-      dest.setGlyphType(glyph);
-      dest.setNestingLevel(src.getNestingLevel());
-      copyAttributes_(src, dest);
-      break;
-    }
-    case DocumentApp.ElementType.TABLE: {
-      copyTableIntoBody_(sourceChild.asTable(), targetBody, index);
-      break;
-    }
-    case DocumentApp.ElementType.HORIZONTAL_RULE: {
-      targetBody.insertHorizontalRule(index);
-      break;
-    }
-    case DocumentApp.ElementType.PAGE_BREAK: {
-      targetBody.insertPageBreak(index);
-      break;
-    }
-    default:
-      break;
-  }
-}
-
-function copyTableIntoBody_(srcTable, targetBody, index) {
-  const numRows = srcTable.getNumRows();
-  if (numRows === 0) {
-    return;
-  }
-  const numCols = srcTable.getRow(0).getNumCells();
-  const emptyRows = [];
-  for (let r = 0; r < numRows; r++) {
-    emptyRows.push(Array(numCols).fill(''));
-  }
-  const table = targetBody.insertTable(index, emptyRows);
-
-  for (let r = 0; r < numRows; r++) {
-    for (let c = 0; c < numCols; c++) {
-      const srcCell = srcTable.getCell(r, c);
-      const destCell = table.getCell(r, c);
-      destCell.clear();
-      const n = srcCell.getNumChildren();
-      for (let i = 0; i < n; i++) {
-        appendCellChild_(srcCell.getChild(i), destCell);
-      }
-    }
-  }
-}
-
-function appendCellChild_(sourceChild, destCell) {
-  const type = sourceChild.getType();
-  if (type === DocumentApp.ElementType.PARAGRAPH) {
-    const src = sourceChild.asParagraph();
-    const text = src.getText() || '\u200B';
-    const dest = destCell.appendParagraph(text);
-    dest.setHeading(src.getHeading());
-    copyAttributes_(src, dest);
-  } else if (type === DocumentApp.ElementType.LIST_ITEM) {
-    const src = sourceChild.asListItem();
-    const text = src.getText() || '\u200B';
-    const dest = destCell.appendListItem(text);
-    dest.setGlyphType(src.getGlyphType());
-    copyAttributes_(src, dest);
-  }
-}
-
-/**
- * Safely copies structural component styling metadata profiles between document spaces.
- */
-function copyAttributes_(source, dest) {
   try {
-    const attrs = source.getAttributes();
-    if (attrs) {
-      dest.setAttributes(attrs);
+    switch (type) {
+      case DocumentApp.ElementType.PARAGRAPH:
+        targetBody.insertParagraph(index, sourceChild.copy().asParagraph());
+        break;
+      case DocumentApp.ElementType.LIST_ITEM:
+        targetBody.insertListItem(index, sourceChild.copy().asListItem());
+        break;
+      case DocumentApp.ElementType.TABLE:
+        targetBody.insertTable(index, sourceChild.copy().asTable());
+        break;
+      case DocumentApp.ElementType.HORIZONTAL_RULE:
+        targetBody.insertHorizontalRule(index);
+        break;
+      case DocumentApp.ElementType.PAGE_BREAK:
+        targetBody.insertPageBreak(index);
+        break;
+      default:
+        break;
     }
-  } catch(e) {
-    // Suppress non-critical structural copy edge case variations gracefully
+  } catch (e) {
+    Logger.log(`[WARN] Direct formatting copy failed on structural element type ${type}: ${e.message}`);
   }
 }
 
