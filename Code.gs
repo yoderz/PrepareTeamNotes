@@ -1,6 +1,6 @@
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
- * This is the Gemini version with added email and link features.
+  * With better debugging
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -15,13 +15,19 @@ function onOpen() {
  */
 function createMonthlyNotesDoc() {
   let step = 'Initializing script';
+  let docUrl = null;
+  let fileName = '';
+  let meetingTuesday = null;
+  let accumulatedWarnings = [];
+
+  // --- CRITICAL PATH (Failure here aborts the execution) ---
   try {
     trackProgress_(step = 'Validating output folder configuration');
     assertOutputFolderConfigured();
     
     trackProgress_(step = 'Calculating next meeting date');
-    const meetingTuesday = nextTuesday(new Date());
-    const fileName = formatMonthFileName(meetingTuesday);
+    meetingTuesday = nextTuesday(new Date());
+    fileName = formatMonthFileName(meetingTuesday);
     
     trackProgress_(step = 'Checking output folder for existing file');
     const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
@@ -38,6 +44,7 @@ function createMonthlyNotesDoc() {
       fileName,
       folder
     );
+    docUrl = copyFile.getUrl();
     
     trackProgress_(step = 'Opening new document to fill data');
     const doc = DocumentApp.openById(copyFile.getId());
@@ -49,17 +56,43 @@ function createMonthlyNotesDoc() {
     trackProgress_(step = 'Saving and closing document');
     doc.saveAndClose();
 
-    trackProgress_(step = 'Linking date in spreadsheet');
-    linkDateInSpreadsheet_(meetingTuesday, copyFile.getUrl());
-
-    trackProgress_(step = 'Creating email draft reminder');
-    createEmailDraft_(meetingTuesday, copyFile.getUrl());
-
-    trackProgress_(step = 'Finished successfully');
-    notifyDocCreated_(copyFile.getUrl(), fileName);
-
   } catch (error) {
     handleError_(step, error);
+    return; // Hard stop since Document generation failed
+  }
+
+  // --- NON-CRITICAL PATH (Errors logged, execution moves forward) ---
+  if (docUrl && meetingTuesday) {
+    
+    // Step: Spreadsheet Hyperlinking
+    try {
+      trackProgress_('Linking date in spreadsheet');
+      linkDateInSpreadsheet_(meetingTuesday, docUrl);
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Spreadsheet Linking (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
+
+    // Step: Email Draft Generation
+    try {
+      trackProgress_('Creating email draft reminder');
+      createEmailDraft_(meetingTuesday, docUrl);
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Email Draft Creation (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
+  }
+
+  // --- FINALIZATION & STATUS DISPATCH ---
+  if (accumulatedWarnings.length > 0) {
+    reportWarnings_(fileName + ' created partially', accumulatedWarnings, docUrl);
+  } else {
+    trackProgress_('Finished successfully');
+    notifyDocCreated_(docUrl, fileName);
   }
 }
 
@@ -68,13 +101,19 @@ function createMonthlyNotesDoc() {
  */
 function addWeekToMonthlyDoc() {
   let step = 'Initializing script';
+  let docUrl = null;
+  let fileName = '';
+  let meetingTuesday = null;
+  let accumulatedWarnings = [];
+
+  // --- CRITICAL PATH ---
   try {
     trackProgress_(step = 'Validating output folder configuration');
     assertOutputFolderConfigured();
     
     trackProgress_(step = 'Calculating next meeting date');
-    const meetingTuesday = nextTuesday(new Date());
-    const fileName = formatMonthFileName(meetingTuesday);
+    meetingTuesday = nextTuesday(new Date());
+    fileName = formatMonthFileName(meetingTuesday);
     
     trackProgress_(step = 'Searching for existing monthly document');
     const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
@@ -88,6 +127,7 @@ function addWeekToMonthlyDoc() {
       );
       return;
     }
+    docUrl = existingFile.getUrl();
 
     trackProgress_(step = 'Opening existing document');
     const doc = DocumentApp.openById(existingFile.getId());
@@ -106,17 +146,43 @@ function addWeekToMonthlyDoc() {
     trackProgress_(step = 'Saving and closing document');
     doc.saveAndClose();
 
-    trackProgress_(step = 'Linking date in spreadsheet');
-    linkDateInSpreadsheet_(meetingTuesday, existingFile.getUrl());
-
-    trackProgress_(step = 'Creating email draft reminder');
-    createEmailDraft_(meetingTuesday, existingFile.getUrl());
-
-    trackProgress_(step = 'Finished successfully');
-    notifyDocCreated_(existingFile.getUrl(), fileName + ' (week added)');
-
   } catch (error) {
     handleError_(step, error);
+    return;
+  }
+
+  // --- NON-CRITICAL PATH ---
+  if (docUrl && meetingTuesday) {
+    
+    // Step: Spreadsheet Hyperlinking
+    try {
+      trackProgress_('Linking date in spreadsheet');
+      linkDateInSpreadsheet_(meetingTuesday, docUrl);
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Spreadsheet Linking (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
+
+    // Step: Email Draft Generation
+    try {
+      trackProgress_('Creating email draft reminder');
+      createEmailDraft_(meetingTuesday, docUrl);
+    } catch (error) {
+      const lineNum = getLineNumber_(error);
+      const warnMsg = `Email Draft Creation (Line ${lineNum}): ${error.message}`;
+      Logger.log('[WARN] ' + warnMsg);
+      accumulatedWarnings.push(warnMsg);
+    }
+  }
+
+  // --- FINALIZATION & STATUS DISPATCH ---
+  if (accumulatedWarnings.length > 0) {
+    reportWarnings_(fileName + ' (week added with warnings)', accumulatedWarnings, docUrl);
+  } else {
+    trackProgress_('Finished successfully');
+    notifyDocCreated_(docUrl, fileName + ' (week added)');
   }
 }
 
@@ -231,6 +297,24 @@ function assertOutputFolderConfigured() {
       'Set CONFIG.OUTPUT_FOLDER_ID in Config.gs to your Drive folder ID.'
     );
   }
+}
+
+/**
+ * Extracts line numbers safely from structural stack traces across Google V8 Runtimes.
+ */
+function getLineNumber_(error) {
+  if (!error || !error.stack) return 'Unknown Line';
+  const stackLines = error.stack.split('\n');
+  for (let i = 0; i < stackLines.length; i++) {
+    const line = stackLines[i];
+    if (line.includes('Code:')) {
+      const match = line.match(/Code:(\d+)/);
+      if (match) return match[1];
+    }
+    const standardMatch = line.match(/:(\d+):/);
+    if (standardMatch) return standardMatch[1];
+  }
+  return 'Unknown Line';
 }
 
 function getInsertIndexBeforeLastWeek_(body) {
@@ -385,7 +469,6 @@ function copyElementIntoBody_(sourceChild, targetBody, index) {
   switch (type) {
     case DocumentApp.ElementType.PARAGRAPH: {
       const src = sourceChild.asParagraph();
-      // FIX: Use a zero-width space if text is completely empty to prevent errors
       const text = src.getText() || '\u200B'; 
       const dest = targetBody.insertParagraph(index, text);
       dest.setHeading(src.getHeading());
@@ -394,7 +477,6 @@ function copyElementIntoBody_(sourceChild, targetBody, index) {
     }
     case DocumentApp.ElementType.LIST_ITEM: {
       const src = sourceChild.asListItem();
-      // FIX: Fallback for empty list items
       const text = src.getText() || '\u200B';
       const glyph = src.getGlyphType();
       const dest = targetBody.insertListItem(index, text);
@@ -449,14 +531,12 @@ function appendCellChild_(sourceChild, destCell) {
   const type = sourceChild.getType();
   if (type === DocumentApp.ElementType.PARAGRAPH) {
     const src = sourceChild.asParagraph();
-    // FIX: Fallback for empty paragraphs in tables
     const text = src.getText() || '\u200B';
     const dest = destCell.appendParagraph(text);
     dest.setHeading(src.getHeading());
     copyAttributes_(src, dest);
   } else if (type === DocumentApp.ElementType.LIST_ITEM) {
     const src = sourceChild.asListItem();
-    // FIX: Fallback for empty list items in tables
     const text = src.getText() || '\u200B';
     const dest = destCell.appendListItem(text);
     dest.setGlyphType(src.getGlyphType());
@@ -481,29 +561,31 @@ function findFileInFolderByName_(folder, name) {
 
 // --- Tracking & Notification Helpers ---
 
-/**
- * Logs a step to the Logger and displays a toast message.
- */
 function trackProgress_(stepMessage) {
   Logger.log('[PROGRESS] ' + stepMessage);
   try {
     SpreadsheetApp.getActiveSpreadsheet().toast(stepMessage, 'Running...', 5);
-  } catch(e) {
-    // Ignore silently if script isn't bound directly to a spreadsheet UI
-  }
+  } catch(e) {}
 }
 
 /**
- * Handles errors by displaying an alert with the context of the last executed step.
+ * Handles fatal critical path crashes by supplying contextual step data and exact source lines.
  */
 function handleError_(step, error) {
-  const errorMsg = 'Failed during step:\n> ' + step + '\n\nError Details:\n' + error.message;
-  Logger.log('[ERROR] ' + errorMsg);
+  const lineNum = getLineNumber_(error);
+  const errorMsg = 'Critical Crash at Line ' + lineNum + ' during:\n> ' + step + '\n\nDetails:\n' + error.message;
+  Logger.log('[FATAL ERROR] ' + errorMsg);
   try {
-    SpreadsheetApp.getUi().alert('Script Failed', errorMsg, SpreadsheetApp.getUi().ButtonSet.OK);
-  } catch(e) {
-    // Fallback if UI is not available
-  }
+    SpreadsheetApp.getUi().alert('Script Terminated', errorMsg, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch(e) {}
+}
+
+function reportWarnings_(title, warnings, docUrl) {
+  const summary = 'The Google Document was created successfully:\n' + docUrl + 
+                  '\n\nHowever, some secondary automated tasks failed:\n- ' + warnings.join('\n- ');
+  try {
+    SpreadsheetApp.getUi().alert('Completed with Warnings', summary, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch(e) {}
 }
 
 function notifyDocCreated_(url, name) {
@@ -557,13 +639,8 @@ function stringValue_(cell) {
   return String(cell).trim();
 }
 
-// ==========================================
-// NEW FEATURE HELPER FUNCTIONS
-// ==========================================
+// --- Feature Helpers ---
 
-/**
- * Feature 1: Finds the row matching targetDate and converts Column A into a hyperlink text object.
- */
 function linkDateInSpreadsheet_(targetDate, docUrl) {
   const ss = SpreadsheetApp.openById(CONFIG.SCHEDULE_SPREADSHEET_ID);
   const sheet = CONFIG.SCHEDULE_SHEET_NAME 
@@ -580,7 +657,6 @@ function linkDateInSpreadsheet_(targetDate, docUrl) {
       const cell = sheet.getRange(r + 1, CONFIG.COL_DATE + 1);
       const displayText = cell.getDisplayValue();
       
-      // Use RichText to set link without breaking potential cell date format calculations
       const richText = SpreadsheetApp.newRichTextValue()
         .setText(displayText)
         .setLinkUrl(docUrl)
@@ -591,20 +667,15 @@ function linkDateInSpreadsheet_(targetDate, docUrl) {
   }
 }
 
-/**
- * Feature 2: Gathers upcoming meeting details and generates a styled draft in Gmail.
- */
 function createEmailDraft_(meetingTuesday, docUrl) {
   let row;
   try {
     row = getScheduleRowForDate(meetingTuesday);
   } catch (e) {
-    // Graceful fallback row if target data row isn't found
     row = { devotions: '[Name]', focus: '[Focus]', topicLeader: '[Name of topic leader]' };
   }
 
   const tz = Session.getScriptTimeZone();
-  // Format matching: Tuesday, 19 May 2026
   const dateStr = Utilities.formatDate(meetingTuesday, tz, 'EEEE, d MMMM yyyy');
   const monthName = Utilities.formatDate(meetingTuesday, tz, 'MMMM');
   
