@@ -1,5 +1,6 @@
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
+ * Fix Tuesday code.
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -105,8 +106,7 @@ function createMonthlyNotesDoc() {
 }
 
 /**
- * Inserts a new week block before the previous week's block in the monthly doc
- * while matching the high-fidelity formatting standards of createMonthlyNotesDoc.
+ * Inserts a new week block before the previous week's block in the monthly doc.
  */
 function addWeekToMonthlyDoc() {
   let step = 'Initializing script';
@@ -206,12 +206,15 @@ function addWeekToMonthlyDoc() {
 
 // --- Date helpers ---
 
+/**
+ * Calculates the upcoming Tuesday. If executed on a Tuesday, 
+ * it systematically rolls forward 7 days to the following week.
+ */
 function nextTuesday(referenceDate) {
   const d = normalizeToMidnight_(referenceDate);
   const day = d.getDay();
-  if (day === 2) {
-    return d;
-  }
+  
+  // Early return removed so that running on Tuesday advances to next week instead of remaining on today.
   const daysUntilTuesday = (2 - day + 7) % 7 || 7;
   const result = new Date(d);
   result.setDate(result.getDate() + daysUntilTuesday);
@@ -483,10 +486,6 @@ function buildFocusLine_(focus, topicLeader) {
   return f || t;
 }
 
-/**
- * High-Fidelity Cloner: Uses native .copy() to preserve table widths, cell configurations,
- * lists, structural indentations, and complex styles identically to createMonthlyNotesDoc.
- */
 function copyElementIntoBody_(sourceChild, targetBody, index) {
   const type = sourceChild.getType();
   try {
@@ -531,6 +530,9 @@ function trackProgress_(stepMessage) {
   } catch(e) {}
 }
 
+/**
+ * Custom layout error interceptor
+ */
 function handleError_(step, error) {
   const lineNum = getLineNumber_(error);
   const errorMsg = 'Critical Crash at Line ' + lineNum + ' during:\n> ' + step + '\n\nDetails:\n' + error.message;
