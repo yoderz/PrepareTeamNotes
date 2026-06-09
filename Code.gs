@@ -1,6 +1,6 @@
 /**
  * Director Team Meeting Notes — create monthly docs and add weekly blocks.
- * Fix Tuesday code.
+ * Summary to email
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
@@ -214,7 +214,6 @@ function nextTuesday(referenceDate) {
   const d = normalizeToMidnight_(referenceDate);
   const day = d.getDay();
   
-  // Early return removed so that running on Tuesday advances to next week instead of remaining on today.
   const daysUntilTuesday = (2 - day + 7) % 7 || 7;
   const result = new Date(d);
   result.setDate(result.getDate() + daysUntilTuesday);
@@ -530,9 +529,6 @@ function trackProgress_(stepMessage) {
   } catch(e) {}
 }
 
-/**
- * Custom layout error interceptor
- */
 function handleError_(step, error) {
   const lineNum = getLineNumber_(error);
   const errorMsg = 'Critical Crash at Line ' + lineNum + ' during:\n> ' + step + '\n\nDetails:\n' + error.message;
@@ -630,6 +626,105 @@ function linkDateInSpreadsheet_(targetDate, docUrl) {
   }
 }
 
+/**
+ * Looks for the "Summary of Strategic Discussions" H2 inside the *previous* week's doc block.
+ * Strips formatting/bullets and bundles the text contents.
+ */
+function getPreviousWeekSummary_(meetingTuesday) {
+  const tz = Session.getScriptTimeZone();
+  const prevTuesday = addDays_(meetingTuesday, -7);
+  const fileName = formatMonthFileName(prevTuesday);
+  const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
+  const file = findFileInFolderByName_(folder, fileName);
+  
+  if (!file) return '';
+
+  const doc = DocumentApp.openById(file.getId());
+  const body = doc.getBody();
+  
+  // 1. Locate the exact H1 Date Block for the previous meeting week
+  const prevHeaderText = Utilities.formatDate(prevTuesday, tz, CONFIG.DATE_FORMAT_HEADER);
+  let startIndex = -1;
+  const numChildren = body.getNumChildren();
+  
+  for (let i = 0; i < numChildren; i++) {
+    const child = body.getChild(i);
+    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+      const para = child.asParagraph();
+      if (para.getHeading() === DocumentApp.ParagraphHeading.HEADING1) {
+        if (para.getText().trim() === prevHeaderText) {
+          startIndex = i;
+          break;
+        }
+      }
+    }
+  }
+  
+  if (startIndex === -1) return ''; 
+  
+  // 2. Locate the requested H2 Section inside that week's block
+  let h2StartIndex = -1;
+  let h2EndIndex = -1;
+  const targetH2 = 'summary of strategic discussions';
+  
+  for (let i = startIndex + 1; i < numChildren; i++) {
+    const child = body.getChild(i);
+    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+      const para = child.asParagraph();
+      const heading = para.getHeading();
+      
+      if (heading === DocumentApp.ParagraphHeading.HEADING1) {
+         break; // We've moved onto the next week's H1. Stop looking.
+      }
+      
+      if (heading === DocumentApp.ParagraphHeading.HEADING2) {
+         if (para.getText().toLowerCase().indexOf(targetH2) !== -1) {
+           h2StartIndex = i;
+           
+           // Find where this H2 section ends
+           h2EndIndex = numChildren - 1;
+           for (let j = i + 1; j < numChildren; j++) {
+             const nextChild = body.getChild(j);
+             if (nextChild.getType() === DocumentApp.ElementType.PARAGRAPH) {
+               const nextHeading = nextChild.asParagraph().getHeading();
+               if (nextHeading === DocumentApp.ParagraphHeading.HEADING1 || 
+                   nextHeading === DocumentApp.ParagraphHeading.HEADING2) {
+                 h2EndIndex = j - 1;
+                 break;
+               }
+             }
+           }
+           break;
+         }
+      }
+    }
+  }
+  
+  if (h2StartIndex === -1) return ''; 
+  
+  // 3. Extract text content minus physical and programmatic bullet lists
+  let summaryTextHtml = '';
+  for (let i = h2StartIndex + 1; i <= h2EndIndex; i++) {
+    const child = body.getChild(i);
+    let text = '';
+    
+    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
+      text = child.asParagraph().getText().trim();
+    } else if (child.getType() === DocumentApp.ElementType.LIST_ITEM) {
+      text = child.asListItem().getText().trim(); // Lists naturally extract text-only
+    }
+    
+    // RegEx to drop manually typed hyphens, asterisks, or raw bullet circles at the beginning of strings
+    text = text.replace(/^[\u2022\u2023\u25E6\u2043\u2219*-]\s*/g, '');
+    
+    if (text) {
+      summaryTextHtml += '<p>' + text + '</p>';
+    }
+  }
+  
+  return summaryTextHtml;
+}
+
 function createEmailDraft_(meetingTuesday, docUrl) {
   let row;
   try {
@@ -645,13 +740,24 @@ function createEmailDraft_(meetingTuesday, docUrl) {
   const subject = 'Director Team Meeting Reminder: ' + dateStr;
   const focusLine = buildFocusLine_(row.focus, row.topicLeader);
 
+  // Fetch Summary data if it exists
+  const pastSummary = getPreviousWeekSummary_(meetingTuesday);
+  let summaryHtmlBlock = '';
+  if (pastSummary) {
+     trackProgress_(step = 'Adding summary');
+    summaryHtmlBlock = '<br><b>Summary of Strategic Discussions: </b>' + pastSummary;
+  } else {
+     trackProgress_(step = 'No summary found');
+  }
+
   const htmlBody = 
     '<p>Hello Directors! Here’s a reminder about our next Director Team meeting.</p>' +
     '<p>' + dateStr + '<br>' +
     '9:00-11:00pm in the Green Curtain Room<br>' +
     'Devotion: ' + (row.devotions || '[Name]') + '<br>' +
     'Focus: ' + (focusLine || '[Focus] — [Name of topic leader]') + '</p>' +
-    '<p>Here are the <a href="' + docUrl + '" style="text-decoration: underline;">NOTES document for ' + monthName + '</a>.</p>';
+    '<p>Here are the <a href="' + docUrl + '" style="text-decoration: underline;">NOTES document for ' + monthName + '</a>.</p>' +
+    summaryHtmlBlock;
 
   GmailApp.createDraft('nrg_directors@sill.org', subject, '', { htmlBody: htmlBody });
 }
