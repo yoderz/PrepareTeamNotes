@@ -10,11 +10,17 @@ const CONFIG = {
   /** Drive folder ID where monthly notes documents are created/stored. */
   OUTPUT_FOLDER_ID: '1AUex2eW_Mtuuzp5-3VRZvgJ88Y270L8o', 
 
-  /** 0-based column indices on the schedule sheet (default: A–D). */
+  /**
+   * Email address to send reminder to
+   */
+  REMINDER_EMAIL: 'Director Team SIL Nigeria <nrg_directors@groups.sil.org>',
+
+  /** 0-based column indices on the schedule sheet (A=date, C=devotions, D=topic, E=focus, F=notes). */
   COL_DATE: 0,          // Column A
   COL_DEVOTIONS: 2,     // Column C (Director C)
   COL_TOPIC_LEADER: 3,  // Column D
   COL_FOCUS: 4,         // Column E
+  COL_WEEK_NOTES: 5,    // Column F — Notes/Important Events in the week
 
   /** Placeholder text in template Heading 1 (replaced with meeting date). */
   HEADER_PLACEHOLDER: 'DATE',

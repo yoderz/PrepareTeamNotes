@@ -759,5 +759,5 @@ function createEmailDraft_(meetingTuesday, docUrl) {
     '<p>Here are the <a href="' + docUrl + '" style="text-decoration: underline;">NOTES document for ' + monthName + '</a>.</p>' +
     summaryHtmlBlock;
 
-  GmailApp.createDraft('"nrg_directors@groups.sil.org" <nrg_directors@groups.sil.org>', subject, '', { htmlBody: htmlBody });
+  GmailApp.createDraft(CONFIG.REMINDER_EMAIL, subject, '', { htmlBody: htmlBody });
 }
