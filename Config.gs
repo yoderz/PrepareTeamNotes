@@ -15,8 +15,9 @@ const CONFIG = {
    */
   REMINDER_EMAIL: 'Director Team SIL Nigeria <nrg_directors@groups.sil.org>',
 
-  /** 0-based column indices on the schedule sheet (A=date, C=devotions, D=topic, E=focus, F=notes). */
+  /** 0-based column indices on the schedule sheet (A=date, B=topic, C=devotions, D=leader, E=focus, F=notes). */
   COL_DATE: 0,          // Column A
+  COL_WEEKLY_TOPIC: 1,  // Column B — weekly topic (Heading 1, right side)
   COL_DEVOTIONS: 2,     // Column C (Director C)
   COL_TOPIC_LEADER: 3,  // Column D
   COL_FOCUS: 4,         // Column E

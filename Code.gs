@@ -252,6 +252,7 @@ function getScheduleRowForDate(targetDate) {
         devotions: stringValue_(row[CONFIG.COL_DEVOTIONS]),
         focus: stringValue_(row[CONFIG.COL_FOCUS]),
         topicLeader: stringValue_(row[CONFIG.COL_TOPIC_LEADER]),
+        weeklyTopic: stringValue_(row[CONFIG.COL_WEEKLY_TOPIC]),
       };
     }
   }
@@ -266,13 +267,21 @@ function getScheduleRowForDate(targetDate) {
 
 function fillWeekBlock(body, meetingTuesday, startChildIndex, endChildIndex) {
   const tz = Session.getScriptTimeZone();
-  const headerText = Utilities.formatDate(
+  const headerRow = getScheduleRowForDate(meetingTuesday);
+  const dateText = Utilities.formatDate(
     meetingTuesday,
     tz,
     CONFIG.DATE_FORMAT_HEADER
   );
+  const headerText = buildHeading1Text_(dateText, headerRow.weeklyTopic);
 
-  replaceHeading1Placeholder_(body, startChildIndex, endChildIndex, headerText);
+  replaceHeading1Placeholder_(
+    body,
+    startChildIndex,
+    endChildIndex,
+    headerText,
+    headerRow.weeklyTopic
+  );
 
   const nextWeekDate = addDays_(meetingTuesday, 7);
   const twoWeeksDate = addDays_(meetingTuesday, 14);
@@ -360,7 +369,24 @@ function findHeading1Indices_(body) {
   return indices;
 }
 
-function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
+function buildHeading1Text_(dateText, weeklyTopic) {
+  const topic = (weeklyTopic || '').trim();
+  if (!topic) {
+    return dateText;
+  }
+  return dateText + '\t' + topic;
+}
+
+function applyHeading1RightTabStop_(para, body) {
+  const offset = body.getPageWidth() - body.getMarginLeft() - body.getMarginRight();
+  para.setAttributes({
+    [DocumentApp.Attribute.TAB_STOPS]: [
+      { offset: offset, alignment: DocumentApp.TabStopAlignment.END },
+    ],
+  });
+}
+
+function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText, weeklyTopic) {
   for (let i = startIndex; i <= endIndex; i++) {
     const child = body.getChild(i);
     if (child.getType() !== DocumentApp.ElementType.PARAGRAPH) {
@@ -375,8 +401,11 @@ function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText) {
       text === CONFIG.HEADER_PLACEHOLDER ||
       text.toUpperCase() === CONFIG.HEADER_PLACEHOLDER.toUpperCase()
     ) {
-      const updatedText = headerText || "\u200B";
+      const updatedText = headerText || '\u200B';
       para.setText(updatedText);
+      if ((weeklyTopic || '').trim()) {
+        applyHeading1RightTabStop_(para, body);
+      }
       return;
     }
   }

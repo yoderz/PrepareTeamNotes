@@ -13,7 +13,7 @@ Automates weekly Director Team meeting notes from a Google Doc template and a sc
    - `Code.gs`
    - `appsscript.json` (merge into the project manifest if one already exists)
 3. In `Config.gs`, set `OUTPUT_FOLDER_ID` to the Drive folder where monthly docs should live (from the folder URL: `https://drive.google.com/drive/folders/FOLDER_ID`).
-4. Confirm column indices match your sheet (default: **A** = date, **B** = devotions, **C** = focus, **D** = topic leader).
+4. Confirm column indices match your sheet (default: **A** = date, **B** = weekly topic, **C** = devotions, **D** = topic leader, **E** = focus, **F** = notes).
 5. Save, reload the spreadsheet, and approve permissions when prompted.
 
 ## Menu
@@ -30,7 +30,8 @@ Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026
 ## What the script does
 
 1. **Clones Template Layout:** Uses high-fidelity element cloning to perfectly preserve your template's table widths, structural indentations, and text styles.
-2. **Fills Document Content:** - **Heading 1** — Replaces placeholder `DATE` with the *upcoming* Tuesday. If executed on a Tuesday, it systematically rolls forward **7 days** to the following week.
+2. **Fills Document Content:**
+   - **Heading 1** — Replaces placeholder `DATE` with the meeting Tuesday on the **left** and the **weekly topic** from column B on the **far right** (tab-aligned). If run on a Tuesday, the date rolls forward 7 days to the following week.
    - **Coming up next week** (Heading 2) — Uses schedule row for meeting date **+ 7 days**.
    - **Coming up the upper week** (Heading 2) — Uses schedule row for meeting date **+ 14 days**.
    - Within each “coming up” section, inline labels for `Date`, `devotions`, and `Focus` are dynamically populated.
@@ -41,7 +42,7 @@ Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026
 
 Verify your template matches these expectations (edit `Config.gs` strings if not):
 
-- [ ] Heading 1 text is exactly `DATE` (before fill)
+- [ ] Heading 1 text is exactly `DATE` (before fill; script adds tab + weekly topic from column B on the right)
 - [ ] Heading 2 includes `coming up next week`
 - [ ] Heading 2 includes `coming up the upper week`
 - [ ] Body lines include the words `Date`, `devotions`, and `Focus` (optional colon after each)
@@ -54,7 +55,7 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 ## Manual test plan
 
 1. Use a test Drive folder ID in `Config.gs`.
-2. Run **Create monthly notes doc** — confirm file name, H1 date, and +7 / +14 day sections match the spreadsheet.
+2. Run **Create monthly notes doc** — confirm file name, H1 date (left) and weekly topic (right), and +7 / +14 day sections match the spreadsheet.
 3. Check the **Schedule Spreadsheet** to ensure the date cell now hyperlinks to the new document.
 4. Check your **Gmail Drafts** to ensure the reminder email was created with the correct dates, focus details, and the extracted summary block.
 5. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance appropriately.
@@ -67,7 +68,7 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 | `Set CONFIG.OUTPUT_FOLDER_ID` | Paste a real folder ID in `Config.gs` |
 | `No schedule row found for …` | Ensure the sheet has a row whose date column matches that Tuesday (midnight-normalized) |
 | `Heading 2 section not found` | Update `H2_NEXT_WEEK` / `H2_TWO_WEEKS` in `Config.gs` to match template wording |
-| Wrong column data | Adjust `COL_DATE`, `COL_DEVOTIONS`, etc. in `Config.gs` |
+| Wrong column data | Adjust `COL_DATE`, `COL_WEEKLY_TOPIC`, `COL_DEVOTIONS`, etc. in `Config.gs` |
 
 ## Time zone
 
