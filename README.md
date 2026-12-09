@@ -22,7 +22,8 @@ After reload, use **Director notes**:
 
 | Menu item | When to use |
 |-----------|-------------|
-| **Create monthly notes doc** | Start a new month (copies template into the output folder) |
+| **Create monthly notes doc** | Start **next** month’s file. The block is that month’s **first Tuesday**, so this works from week 1 of the current month — you do not have to wait until the last week. |
+| **Create monthly notes doc for a date…** | Start a specific month. Enter any day in that month as `yyyy-mm-dd` (example: `2026-04-01`). The file is named for that month and starts with its first Tuesday. |
 | **Add this week to monthly doc** | Add another Tuesday’s block to the current month’s file |
 
 Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026-06 NOTES Jun Director Team Meetings`).
@@ -31,7 +32,7 @@ Output file name pattern: `yyyy-mm NOTES Mmm Director Team Meetings` (e.g. `2026
 
 1. **Clones Template Layout:** Uses high-fidelity element cloning to perfectly preserve your template's table widths, structural indentations, and text styles.
 2. **Fills Document Content:**
-   - **Heading 1** — Replaces placeholder `DATE` with the meeting Tuesday on the **left** and the **weekly topic** from column B on the **far right** (tab-aligned). If run on a Tuesday, the date rolls forward 7 days to the following week.
+   - **Heading 1** — Replaces placeholder `DATE` with the meeting Tuesday on the **left** and the **weekly topic** from column B on the **far right** (tab-aligned). **Create monthly notes doc** uses the first Tuesday of next month (or of the month you type). **Add this week** uses the upcoming Tuesday; if run on a Tuesday, that date rolls forward 7 days.
    - **Coming up next week** (Heading 2) — Uses schedule row for meeting date **+ 7 days**.
    - **Coming up the upper week** (Heading 2) — Uses schedule row for meeting date **+ 14 days**.
    - Within each “coming up” section, inline labels for `Date`, `devotions`, and `Focus` are dynamically populated.
@@ -55,11 +56,12 @@ By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** t
 ## Manual test plan
 
 1. Use a test Drive folder ID in `Config.gs`.
-2. Run **Create monthly notes doc** — confirm file name, H1 date (left) and weekly topic (right), and +7 / +14 day sections match the spreadsheet.
-3. Check the **Schedule Spreadsheet** to ensure the date cell now hyperlinks to the new document.
-4. Check your **Gmail Drafts** to ensure the reminder email was created with the correct dates, focus details, and the extracted summary block.
-5. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance appropriately.
-6. Run **Create monthly notes doc** again for the same month — should alert that the file already exists.
+2. Run **Create monthly notes doc** in week 1 of the current month — confirm the file is **next** month and the Heading 1 date is that month’s first Tuesday.
+3. Run **Create monthly notes doc for a date…** with `yyyy-mm-dd` (and once with an invalid value) — confirm the named month is created, and a bad date is rejected.
+4. Check the **Schedule Spreadsheet** to ensure the date cell now hyperlinks to the new document.
+5. Check your **Gmail Drafts** to ensure the reminder email was created with the correct dates, focus details, and the extracted summary block.
+6. Run **Add this week to monthly doc** twice — confirm a second block appears above the first and dates advance appropriately.
+7. Run **Create monthly notes doc** again in the same month — should alert that next month’s file already exists.
 
 ## Troubleshooting
 

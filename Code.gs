@@ -6,18 +6,56 @@ function onOpen() {
   const ui = SpreadsheetApp.getUi();
   ui.createMenu('Director notes')
     .addItem('Create monthly notes doc', 'createMonthlyNotesDoc')
+    .addItem('Create monthly notes doc for a date…', 'createMonthlyNotesDocForDate')
     .addItem('Add this week to monthly doc', 'addWeekToMonthlyDoc')
     .addToUi();
 }
 
 /**
- * Creates a new monthly Google Doc from the template in the output folder.
+ * Creates next month's notes doc, starting at that month's first Tuesday.
+ * Works from the first week of the current month onward — it does not wait
+ * until the last week, when the upcoming Tuesday happens to fall in the new month.
  */
 function createMonthlyNotesDoc() {
+  createMonthlyNotesForMeeting_(firstTuesdayOfNextMonth_(new Date()));
+}
+
+/**
+ * Prompts for yyyy-mm-dd and creates that month's notes doc,
+ * starting at the first Tuesday of the month.
+ */
+function createMonthlyNotesDocForDate() {
+  const ui = SpreadsheetApp.getUi();
+  const response = ui.prompt(
+    'Create monthly notes doc',
+    'Enter any date in the month to generate, as yyyy-mm-dd (example: 2026-04-01).\n\n' +
+      'The document is named for that month and starts with its first Tuesday.',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (response.getSelectedButton() !== ui.Button.OK) {
+    return;
+  }
+
+  const parsed = parseIsoDate_(response.getResponseText());
+  if (!parsed) {
+    ui.alert(
+      'That date is not valid. Enter it as yyyy-mm-dd, for example 2026-04-01.'
+    );
+    return;
+  }
+
+  const meetingTuesday = firstTuesdayOfMonth_(parsed.getFullYear(), parsed.getMonth());
+  createMonthlyNotesForMeeting_(meetingTuesday);
+}
+
+/**
+ * Creates a new monthly Google Doc from the template in the output folder.
+ * @param {Date} meetingTuesday First meeting Tuesday to write into the new doc.
+ */
+function createMonthlyNotesForMeeting_(meetingTuesday) {
   let step = 'Initializing script';
   let docUrl = null;
   let fileName = '';
-  let meetingTuesday = null;
   let accumulatedWarnings = [];
   let docFile = null;
 
@@ -26,8 +64,8 @@ function createMonthlyNotesDoc() {
     trackProgress_(step = 'Validating output folder configuration');
     assertOutputFolderConfigured();
     
-    trackProgress_(step = 'Calculating next meeting date');
-    meetingTuesday = nextTuesday(new Date());
+    trackProgress_(step = 'Calculating first Tuesday of the target month');
+    meetingTuesday = normalizeToMidnight_(meetingTuesday);
     fileName = formatMonthFileName(meetingTuesday);
     
     trackProgress_(step = 'Checking output folder for existing file');
@@ -218,6 +256,56 @@ function nextTuesday(referenceDate) {
   const result = new Date(d);
   result.setDate(result.getDate() + daysUntilTuesday);
   return normalizeToMidnight_(result);
+}
+
+/**
+ * First Tuesday of the calendar month after referenceDate.
+ * Month index is allowed to be 12; Date rolls that into January of the next year.
+ */
+function firstTuesdayOfNextMonth_(referenceDate) {
+  const d = normalizeToMidnight_(referenceDate);
+  return firstTuesdayOfMonth_(d.getFullYear(), d.getMonth() + 1);
+}
+
+/**
+ * @param {number} year Full year
+ * @param {number} monthIndex 0-based month (Date-compatible; 12 means January next year)
+ */
+function firstTuesdayOfMonth_(year, monthIndex) {
+  const d = new Date(year, monthIndex, 1);
+  d.setHours(0, 0, 0, 0);
+  const daysUntilTuesday = (2 - d.getDay() + 7) % 7;
+  d.setDate(d.getDate() + daysUntilTuesday);
+  return normalizeToMidnight_(d);
+}
+
+/**
+ * Parses a calendar date in yyyy-mm-dd. Returns null when the text
+ * does not match that form or is not a real calendar day.
+ * @param {string} text
+ * @return {Date|null}
+ */
+function parseIsoDate_(text) {
+  const match = String(text || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) {
+    return null;
+  }
+  const parsed = new Date(year, month - 1, day);
+  parsed.setHours(0, 0, 0, 0);
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day
+  ) {
+    return null;
+  }
+  return parsed;
 }
 
 function formatMonthFileName(date) {
