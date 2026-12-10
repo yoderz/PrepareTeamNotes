@@ -8,7 +8,7 @@ const CONFIG = {
   /** Leave empty to use the first sheet in the schedule spreadsheet. */
   SCHEDULE_SHEET_NAME: '',
   /** Drive folder ID where monthly notes documents are created/stored. */
-  OUTPUT_FOLDER_ID: '1AUex2eW_Mtuuzp5-3VRZvgJ88Y270L8o', 
+  OUTPUT_FOLDER_ID: '1_GKJleu2phRspLmCWQQTBPI_cnD0rm_y', 
 
   /**
    * Email address to send reminder to
