@@ -337,10 +337,11 @@ function getScheduleRowForDate(targetDate) {
     if (formatDateKey_(parsed) === targetKey) {
       return {
         date: parsed,
-        devotions: stringValue_(row[CONFIG.COL_DEVOTIONS]),
-        focus: stringValue_(row[CONFIG.COL_FOCUS]),
-        topicLeader: stringValue_(row[CONFIG.COL_TOPIC_LEADER]),
         weeklyTopic: stringValue_(row[CONFIG.COL_WEEKLY_TOPIC]),
+        devotions: stringValue_(row[CONFIG.COL_DEVOTIONS]),
+        topicLeader: stringValue_(row[CONFIG.COL_TOPIC_LEADER]),
+        focus: stringValue_(row[CONFIG.COL_FOCUS]),
+        details: stringValue_(row[CONFIG.COL_DETAILS]),
       };
     }
   }
@@ -361,14 +362,15 @@ function fillWeekBlock(body, meetingTuesday, startChildIndex, endChildIndex) {
     tz,
     CONFIG.DATE_FORMAT_HEADER
   );
-  const headerText = buildHeading1Text_(dateText, headerRow.weeklyTopic);
+  // Uses Column E (headerRow.focus) on the far right of Heading 1
+  const headerText = buildHeading1Text_(dateText, headerRow.focus);
 
   replaceHeading1Placeholder_(
     body,
     startChildIndex,
     endChildIndex,
     headerText,
-    headerRow.weeklyTopic
+    headerRow.focus
   );
 
   const nextWeekDate = addDays_(meetingTuesday, 7);
@@ -568,12 +570,6 @@ function buildHeading1Text_(dateText, weeklyTopic) {
   return dateText + '\t' + topic;
 }
 
-function applyHeading1RightTabStop_(para, body) {
-  const offset = body.getPageWidth() - body.getMarginLeft() - body.getMarginRight();
-  para.setAttributes({
-    [DocumentApp.Attribute.TAB_STOPS]: [
-      { offset: offset, alignment: DocumentApp.TabStopAlignment.END },
-    ],
 function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText, weeklyTopic) {
   for (let i = startIndex; i <= endIndex; i++) {
     const child = body.getChild(i);
@@ -624,7 +620,7 @@ function fillComingUpSection_(
     tz,
     CONFIG.DATE_FORMAT_INLINE
   );
-  const focusLine = buildFocusLine_(row.focus, row.topicLeader);
+  const focusLine = buildFocusLine_(row.focus, row.details, row.topicLeader);
 
   for (let i = sectionRange.start + 1; i <= sectionRange.end; i++) {
     const child = body.getChild(i);
@@ -691,9 +687,7 @@ function fillLabelLine_(line, label, value) {
   return prefix + trimmedValue;
 }
 
-function buildFocusLine_(focus, topicLeader) {
-  const f = (focus || '').trim();
-  const t = (topicLeader || '').trim();
+/**
  * Formats as "Focus, Details—TopicLeader", gracefully handling any empty fields.
  */
 function buildFocusLine_(focus, details, topicLeader) {
@@ -702,8 +696,11 @@ function buildFocusLine_(focus, details, topicLeader) {
   const cleanTopicLeader = (topicLeader || '').trim();
 
   const topicPart = [cleanFocus, cleanDetails].filter(Boolean).join(', ');
+
+  if (topicPart && cleanTopicLeader) {
+    return topicPart + '—' + cleanTopicLeader;
   }
-  return f || t;
+  return topicPart || cleanTopicLeader;
 }
 
 function copyElementIntoBody_(sourceChild, targetBody, index) {
@@ -903,6 +900,7 @@ function createEmailDraft_(meetingTuesday, docUrl) {
   try {
     row = getScheduleRowForDate(meetingTuesday);
   } catch (e) {
+    row = {
       devotions: '[Name]',
       focus: '[Focus]',
       details: '',
@@ -921,10 +919,10 @@ function createEmailDraft_(meetingTuesday, docUrl) {
   const pastSummary = getPreviousWeekSummary_(meetingTuesday);
   let summaryHtmlBlock = '';
   if (pastSummary) {
-     trackProgress_(step = 'Adding summary');
     trackProgress_('Adding summary');
     summaryHtmlBlock = '<br><b>Summary of Strategic Discussions: </b>' + pastSummary;
   } else {
+    trackProgress_('No summary found');
   }
 
   const htmlBody = 
