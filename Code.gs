@@ -574,9 +574,6 @@ function applyHeading1RightTabStop_(para, body) {
     [DocumentApp.Attribute.TAB_STOPS]: [
       { offset: offset, alignment: DocumentApp.TabStopAlignment.END },
     ],
-  });
-}
-
 function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText, weeklyTopic) {
   for (let i = startIndex; i <= endIndex; i++) {
     const child = body.getChild(i);
@@ -594,9 +591,7 @@ function replaceHeading1Placeholder_(body, startIndex, endIndex, headerText, wee
     ) {
       const updatedText = headerText || '\u200B';
       para.setText(updatedText);
-      if ((weeklyTopic || '').trim()) {
-        applyHeading1RightTabStop_(para, body);
-      }
+  
       return;
     }
   }
@@ -699,8 +694,14 @@ function fillLabelLine_(line, label, value) {
 function buildFocusLine_(focus, topicLeader) {
   const f = (focus || '').trim();
   const t = (topicLeader || '').trim();
-  if (f && t) {
-    return f + ' — ' + t;
+ * Formats as "Focus, Details—TopicLeader", gracefully handling any empty fields.
+ */
+function buildFocusLine_(focus, details, topicLeader) {
+  const cleanFocus = (focus || '').trim();
+  const cleanDetails = (details || '').trim();
+  const cleanTopicLeader = (topicLeader || '').trim();
+
+  const topicPart = [cleanFocus, cleanDetails].filter(Boolean).join(', ');
   }
   return f || t;
 }
@@ -902,7 +903,11 @@ function createEmailDraft_(meetingTuesday, docUrl) {
   try {
     row = getScheduleRowForDate(meetingTuesday);
   } catch (e) {
-    row = { devotions: '[Name]', focus: '[Focus]', topicLeader: '[Name of topic leader]' };
+      devotions: '[Name]',
+      focus: '[Focus]',
+      details: '',
+      topicLeader: '[Name of topic leader]',
+    };
   }
 
   const tz = Session.getScriptTimeZone();
@@ -910,16 +915,16 @@ function createEmailDraft_(meetingTuesday, docUrl) {
   const monthName = Utilities.formatDate(meetingTuesday, tz, 'MMMM');
   
   const subject = 'Director Team Meeting Reminder: ' + dateStr;
-  const focusLine = buildFocusLine_(row.focus, row.topicLeader);
+  const focusLine = buildFocusLine_(row.focus, row.details, row.topicLeader);
 
   // Fetch Summary data if it exists
   const pastSummary = getPreviousWeekSummary_(meetingTuesday);
   let summaryHtmlBlock = '';
   if (pastSummary) {
      trackProgress_(step = 'Adding summary');
+    trackProgress_('Adding summary');
     summaryHtmlBlock = '<br><b>Summary of Strategic Discussions: </b>' + pastSummary;
   } else {
-     trackProgress_(step = 'No summary found');
   }
 
   const htmlBody = 
@@ -927,7 +932,7 @@ function createEmailDraft_(meetingTuesday, docUrl) {
     '<p>' + dateStr + '<br>' +
     '9:00-11:00pm in the Green Curtain Room<br>' +
     'Devotion: ' + (row.devotions || '[Name]') + '<br>' +
-    'Focus: ' + (focusLine || '[Focus] — [Name of topic leader]') + '</p>' +
+    'Focus: ' + (focusLine || '[Focus]—[Name of topic leader]') + '</p>' +
     '<p>Here are the <a href="' + docUrl + '" style="text-decoration: underline;">NOTES document for ' + monthName + '</a>.</p>' +
     summaryHtmlBlock;
 
