@@ -51,7 +51,9 @@ Verify your template matches these expectations (edit `Config.gs` strings if not
 
 ## Week order in the monthly doc
 
-By default (`WEEKS_NEWEST_AT_TOP: false`), each new week is inserted **above** the previous week’s Heading 1 (newest near the top). Set `WEEKS_NEWEST_AT_TOP: true` in `Config.gs` if your document stacks weeks the other way.
+Weeks are newest-first: the most recent Tuesday is at the top. **Add this week** does not assume the file is already sorted. It reads the date at the start of each Heading 1 (the weekly topic after the tab is ignored), finds the latest heading that is still before the new meeting, and inserts the new block immediately above that week. A week older than everything already in the file is placed at the bottom.
+
+The reminder email’s previous-week summary is found the same way: match that Tuesday’s Heading 1 by date, then take the **Summary of Strategic Discussions** section inside that block only.
 
 ## Manual test plan
 

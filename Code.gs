@@ -192,7 +192,7 @@ function addWeekToMonthlyDoc() {
       const body = doc.getBody();
       
       trackProgress_(step = 'Calculating insertion index');
-      const insertIndex = getInsertIndexBeforeLastWeek_(body);
+      const insertIndex = getInsertIndexAbovePreviousWeek_(body, meetingTuesday);
       
       trackProgress_(step = 'Cloning template block layout into document');
       const blockLength = copyTemplateBlockIntoBody(body, insertIndex);
@@ -431,15 +431,43 @@ function getLineNumber_(error) {
   return 'Unknown Line';
 }
 
-function getInsertIndexBeforeLastWeek_(body) {
+/**
+ * Index where a new week block should be inserted so it sits directly above
+ * the week that precedes it chronologically. Position in the file is not
+ * treated as date order: headings are matched by the date they start with.
+ * @param {GoogleAppsScript.Document.Body} body
+ * @param {Date} meetingTuesday
+ * @return {number}
+ */
+function getInsertIndexAbovePreviousWeek_(body, meetingTuesday) {
   const h1Indices = findHeading1Indices_(body);
   if (h1Indices.length === 0) {
     return 0;
   }
-  if (CONFIG.WEEKS_NEWEST_AT_TOP) {
-    return h1Indices[0];
+
+  const newTime = normalizeToMidnight_(meetingTuesday).getTime();
+  let precedingIndex = -1;
+  let precedingTime = -1;
+
+  for (let i = 0; i < h1Indices.length; i++) {
+    const headingDate = parseHeading1Date_(body.getChild(h1Indices[i]).asParagraph().getText());
+    if (!headingDate) {
+      continue;
+    }
+    const headingTime = headingDate.getTime();
+    if (headingTime < newTime && headingTime > precedingTime) {
+      precedingTime = headingTime;
+      precedingIndex = h1Indices[i];
+    }
   }
-  return h1Indices[h1Indices.length - 1];
+
+  if (precedingIndex >= 0) {
+    return precedingIndex;
+  }
+
+  // This meeting is older than every dated week already in the file,
+  // so it belongs after those blocks (newest stays above it).
+  return body.getNumChildren();
 }
 
 function findHeading1Indices_(body) {
@@ -455,6 +483,81 @@ function findHeading1Indices_(body) {
     }
   }
   return indices;
+}
+
+/**
+ * Last child index of the week that starts at weekStart (the child before
+ * the next Heading 1, or the end of the body).
+ */
+function endIndexOfWeekBlock_(body, weekStart) {
+  const n = body.getNumChildren();
+  for (let i = weekStart + 1; i < n; i++) {
+    const child = body.getChild(i);
+    if (
+      child.getType() === DocumentApp.ElementType.PARAGRAPH &&
+      child.asParagraph().getHeading() === DocumentApp.ParagraphHeading.HEADING1
+    ) {
+      return i - 1;
+    }
+  }
+  return n - 1;
+}
+
+/**
+ * Heading 1 index whose date is targetDate, or -1. The heading text is the
+ * formatted date, optionally followed by a tab and the weekly topic.
+ */
+function findHeading1IndexForDate_(body, targetDate) {
+  const targetKey = formatDateKey_(targetDate);
+  const h1Indices = findHeading1Indices_(body);
+  for (let i = 0; i < h1Indices.length; i++) {
+    const headingDate = parseHeading1Date_(
+      body.getChild(h1Indices[i]).asParagraph().getText()
+    );
+    if (headingDate && formatDateKey_(headingDate) === targetKey) {
+      return h1Indices[i];
+    }
+  }
+  return -1;
+}
+
+/**
+ * Calendar date at the start of a week Heading 1. Ignores a trailing tab
+ * and weekly topic. Returns null for the template placeholder or unparsed text.
+ * @param {string} headingText
+ * @return {Date|null}
+ */
+function parseHeading1Date_(headingText) {
+  const normalized = String(headingText || '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\u200B/g, '')
+    .trim();
+  if (!normalized || normalized.toUpperCase() === CONFIG.HEADER_PLACEHOLDER.toUpperCase()) {
+    return null;
+  }
+
+  const datePortion = normalized.split('\t')[0].trim();
+  const tz = Session.getScriptTimeZone();
+  const candidates = [datePortion];
+  const firstComma = datePortion.indexOf(',');
+  if (firstComma !== -1) {
+    candidates.push(datePortion.substring(firstComma + 1).trim());
+  }
+
+  const formats = [CONFIG.DATE_FORMAT_HEADER, 'MMMM d, yyyy', 'MMM d, yyyy'];
+  for (let c = 0; c < candidates.length; c++) {
+    for (let f = 0; f < formats.length; f++) {
+      try {
+        const parsed = Utilities.parseDate(candidates[c], tz, formats[f]);
+        if (parsed && !isNaN(parsed.getTime())) {
+          return normalizeToMidnight_(parsed);
+        }
+      } catch (e) {
+        // Try the next format. Heading text that is not a date returns null.
+      }
+    }
+  }
+  return null;
 }
 
 function buildHeading1Text_(dateText, weeklyTopic) {
@@ -744,11 +847,11 @@ function linkDateInSpreadsheet_(targetDate, docUrl) {
 }
 
 /**
- * Looks for the "Summary of Strategic Discussions" H2 inside the *previous* week's doc block.
- * Strips formatting/bullets and bundles the text contents.
+ * Looks for the "Summary of Strategic Discussions" H2 inside the previous week's block.
+ * Finds that week by its Heading 1 date (not by position in the file), then the summary
+ * section under that date. Strips formatting/bullets and bundles the text contents.
  */
 function getPreviousWeekSummary_(meetingTuesday) {
-  const tz = Session.getScriptTimeZone();
   const prevTuesday = addDays_(meetingTuesday, -7);
   const fileName = formatMonthFileName(prevTuesday);
   const folder = DriveApp.getFolderById(CONFIG.OUTPUT_FOLDER_ID);
@@ -758,70 +861,22 @@ function getPreviousWeekSummary_(meetingTuesday) {
 
   const doc = DocumentApp.openById(file.getId());
   const body = doc.getBody();
-  
-  // 1. Locate the exact H1 Date Block for the previous meeting week
-  const prevHeaderText = Utilities.formatDate(prevTuesday, tz, CONFIG.DATE_FORMAT_HEADER);
-  let startIndex = -1;
-  const numChildren = body.getNumChildren();
-  
-  for (let i = 0; i < numChildren; i++) {
-    const child = body.getChild(i);
-    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
-      const para = child.asParagraph();
-      if (para.getHeading() === DocumentApp.ParagraphHeading.HEADING1) {
-        if (para.getText().trim() === prevHeaderText) {
-          startIndex = i;
-          break;
-        }
-      }
-    }
-  }
-  
-  if (startIndex === -1) return ''; 
-  
-  // 2. Locate the requested H2 Section inside that week's block
-  let h2StartIndex = -1;
-  let h2EndIndex = -1;
-  const targetH2 = 'summary of strategic discussions';
-  
-  for (let i = startIndex + 1; i < numChildren; i++) {
-    const child = body.getChild(i);
-    if (child.getType() === DocumentApp.ElementType.PARAGRAPH) {
-      const para = child.asParagraph();
-      const heading = para.getHeading();
-      
-      if (heading === DocumentApp.ParagraphHeading.HEADING1) {
-         break; // We've moved onto the next week's H1. Stop looking.
-      }
-      
-      if (heading === DocumentApp.ParagraphHeading.HEADING2) {
-         if (para.getText().toLowerCase().indexOf(targetH2) !== -1) {
-           h2StartIndex = i;
-           
-           // Find where this H2 section ends
-           h2EndIndex = numChildren - 1;
-           for (let j = i + 1; j < numChildren; j++) {
-             const nextChild = body.getChild(j);
-             if (nextChild.getType() === DocumentApp.ElementType.PARAGRAPH) {
-               const nextHeading = nextChild.asParagraph().getHeading();
-               if (nextHeading === DocumentApp.ParagraphHeading.HEADING1 || 
-                   nextHeading === DocumentApp.ParagraphHeading.HEADING2) {
-                 h2EndIndex = j - 1;
-                 break;
-               }
-             }
-           }
-           break;
-         }
-      }
-    }
-  }
-  
-  if (h2StartIndex === -1) return ''; 
-  
-  // 3. Extract text content minus physical and programmatic bullet lists
+
+  const weekStart = findHeading1IndexForDate_(body, prevTuesday);
+  if (weekStart === -1) return '';
+
+  const weekEnd = endIndexOfWeekBlock_(body, weekStart);
+  const sectionRange = findH2SectionRange_(
+    body,
+    weekStart,
+    weekEnd,
+    CONFIG.H2_SUMMARY
+  );
+  if (!sectionRange) return '';
+
+  // Extract text content minus physical and programmatic bullet lists
   let summaryTextHtml = '';
-  for (let i = h2StartIndex + 1; i <= h2EndIndex; i++) {
+  for (let i = sectionRange.start + 1; i <= sectionRange.end; i++) {
     const child = body.getChild(i);
     let text = '';
     

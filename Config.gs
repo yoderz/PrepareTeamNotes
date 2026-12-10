@@ -34,9 +34,6 @@ const CONFIG = {
   DATE_FORMAT_INLINE: 'M/d/yyyy',
   DATE_COMPARE_KEY: 'yyyy-MM-dd',
 
-  /**
-   * When true, the most recent week block is at the top of the document.
-   * When false (default), newest week is at the bottom; new weeks insert before the last H1.
-   */
-  WEEKS_NEWEST_AT_TOP: false,
+  /** Heading 2 whose body is copied into the reminder email from the previous week. */
+  H2_SUMMARY: 'Summary of Strategic Discussions',
 };
